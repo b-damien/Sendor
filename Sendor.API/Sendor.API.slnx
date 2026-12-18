@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="../Sendor.ApiService/Sendor.ApiService.csproj" />
+  <Project Path="../Sendor.App/Sendor.App.csproj" />
+  <Project Path="Sendor.API.csproj" />
+</Solution>

@@ -1,0 +1,240 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:Sendor.App.ViewModels"
+             xmlns:models="clr-namespace:Sendor.App.Models"
+             x:Class="Sendor.App.Views.MainPage"
+             x:Name="RootPage"
+             x:DataType="vm:MainViewModel"
+             BackgroundColor="#F7F8FA">
+
+	<Grid>
+		<!-- SCREENS 01 / 02 / 07 : LOGIN, REGISTER & ERROR -->
+		<Border IsVisible="{Binding IsLoggedIn, Converter={StaticResource InvertedBoolConverter}}"
+                BackgroundColor="White"
+                Stroke="#E5E7EB"
+                StrokeThickness="1"
+                WidthRequest="460"
+                Padding="36"
+                HorizontalOptions="Center"
+                VerticalOptions="Center">
+			<VerticalStackLayout Spacing="16">
+				<Label Text="Sendor" FontSize="26" FontAttributes="Bold" HorizontalOptions="Center" TextColor="#111827" />
+
+				<!-- Login Title -->
+				<Label Text="Sign in" FontSize="20" FontAttributes="Bold" HorizontalOptions="Center" TextColor="#111827"
+                       IsVisible="{Binding IsRegisterMode, Converter={StaticResource InvertedBoolConverter}}" />
+
+				<!-- Register Title -->
+				<Label Text="Create an account" FontSize="20" FontAttributes="Bold" HorizontalOptions="Center" TextColor="#111827"
+                       IsVisible="{Binding IsRegisterMode}" />
+
+				<VerticalStackLayout Spacing="6" IsVisible="{Binding IsRegisterMode}">
+					<Label Text="Display name" FontSize="12" FontAttributes="Bold" TextColor="#374151" />
+					<Entry Text="{Binding NameShownInput}" Placeholder="e.g. Camille Dupont" BackgroundColor="White" TextColor="#111827" />
+				</VerticalStackLayout>
+
+				<VerticalStackLayout Spacing="6">
+					<Label Text="Email address" FontSize="12" FontAttributes="Bold" TextColor="#374151" />
+					<Entry Text="{Binding EmailInput}" Placeholder="name@example.com" Keyboard="Email" BackgroundColor="White" TextColor="#111827" />
+				</VerticalStackLayout>
+
+				<VerticalStackLayout Spacing="6">
+					<Label Text="Password" FontSize="12" FontAttributes="Bold" TextColor="#374151" />
+					<Entry Text="{Binding PasswordInput}" Placeholder="Enter your password" IsPassword="True" BackgroundColor="White" TextColor="#111827" />
+				</VerticalStackLayout>
+
+				<!-- Block 07 : Login Error -->
+				<Border IsVisible="{Binding HasLoginError}" BackgroundColor="#F3F4F6" Stroke="#D1D5DB" StrokeThickness="1" Padding="12">
+					<VerticalStackLayout Spacing="2">
+						<Label Text="Sign in failed" FontSize="12" FontAttributes="Bold" TextColor="#111827" />
+						<Label Text="{Binding LoginError}" FontSize="12" TextColor="#4B5563" />
+					</VerticalStackLayout>
+				</Border>
+
+				<Button Text="Sign in" Command="{Binding LoginCommand}"
+                        BackgroundColor="#111827" TextColor="White" HeightRequest="42" CornerRadius="4"
+                        IsVisible="{Binding IsRegisterMode, Converter={StaticResource InvertedBoolConverter}}" />
+
+				<Button Text="Create my account" Command="{Binding RegisterCommand}"
+                        BackgroundColor="#111827" TextColor="White" HeightRequest="42" CornerRadius="4"
+                        IsVisible="{Binding IsRegisterMode}" />
+
+				<HorizontalStackLayout HorizontalOptions="Center" Spacing="6"
+                                       IsVisible="{Binding IsRegisterMode, Converter={StaticResource InvertedBoolConverter}}">
+					<Label Text="Don't have an account yet?" FontSize="12" TextColor="#6B7280" />
+					<Label Text="Create an account" FontSize="12" TextColor="#111827" TextDecorations="Underline">
+						<Label.GestureRecognizers>
+							<TapGestureRecognizer Command="{Binding SwitchToRegisterCommand}" />
+						</Label.GestureRecognizers>
+					</Label>
+				</HorizontalStackLayout>
+
+				<HorizontalStackLayout HorizontalOptions="Center" Spacing="6" IsVisible="{Binding IsRegisterMode}">
+					<Label Text="Already have an account?" FontSize="12" TextColor="#6B7280" />
+					<Label Text="Sign in" FontSize="12" TextColor="#111827" TextDecorations="Underline">
+						<Label.GestureRecognizers>
+							<TapGestureRecognizer Command="{Binding SwitchToLoginCommand}" />
+						</Label.GestureRecognizers>
+					</Label>
+				</HorizontalStackLayout>
+			</VerticalStackLayout>
+		</Border>
+
+		<!-- SCREENS 03 / 04 / 05 / 06 : MESSAGING (LEFT COLUMN + RIGHT PANEL) -->
+		<Grid ColumnDefinitions="340,*" IsVisible="{Binding IsLoggedIn}">
+
+			<!-- Left column : Sendor + Conversations -->
+			<Border Grid.Column="0" BackgroundColor="White" Stroke="#E5E7EB" StrokeThickness="1">
+				<Grid RowDefinitions="60,Auto,*">
+					<Label Grid.Row="0" Text="Sendor" FontSize="18" FontAttributes="Bold" VerticalOptions="Center" Padding="20,0" TextColor="#111827" />
+
+					<VerticalStackLayout Grid.Row="1" Padding="20,10" Spacing="8">
+						<Label Text="Conversations" FontSize="16" FontAttributes="Bold" TextColor="#111827" />
+						<Picker Title="Send to a registered contact..."
+                                ItemsSource="{Binding RegisteredContacts}"
+                                SelectedItem="{Binding SelectedContactToSend}"
+                                ItemDisplayBinding="{Binding NameShown}"
+                                FontSize="13"
+                                TextColor="#111827" />
+						<Entry Text="{Binding RecipientInput}" Placeholder="Contact name or email..." FontSize="13" TextColor="#111827" />
+					</VerticalStackLayout>
+
+					<CollectionView Grid.Row="2" ItemsSource="{Binding Conversations}" SelectionMode="None">
+						<CollectionView.ItemTemplate>
+							<DataTemplate x:DataType="models:ConversationItem">
+								<Border Padding="20,14" Stroke="#F3F4F6" StrokeThickness="1">
+									<Border.Triggers>
+										<DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
+											<Setter Property="BackgroundColor" Value="#F3F4F6" />
+										</DataTrigger>
+										<DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="False">
+											<Setter Property="BackgroundColor" Value="White" />
+										</DataTrigger>
+									</Border.Triggers>
+									<Border.GestureRecognizers>
+										<TapGestureRecognizer Command="{Binding Source={x:Reference RootPage}, Path=BindingContext.SelectConversationCommand}"
+                                                              CommandParameter="{Binding .}" />
+									</Border.GestureRecognizers>
+									<Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="4">
+										<Label Grid.Row="0" Grid.Column="0" Text="{Binding ContactName}" FontSize="14" FontAttributes="Bold" TextColor="#111827" LineBreakMode="TailTruncation" />
+										<Label Grid.Row="0" Grid.Column="1" Text="{Binding DisplayTime}" FontSize="11" TextColor="#6B7280" />
+
+										<Label Grid.Row="1" Grid.Column="0" Text="{Binding LastMessagePreview}" FontSize="13" TextColor="#6B7280" LineBreakMode="TailTruncation" />
+
+										<!-- Unread messages badge -->
+										<Border Grid.Row="1" Grid.Column="1" IsVisible="{Binding HasUnread}"
+                                                BackgroundColor="#111827" StrokeShape="RoundRectangle 10" Padding="7,2" HorizontalOptions="End">
+											<Label Text="{Binding UnreadMessages}" FontSize="11" FontAttributes="Bold" TextColor="White" />
+										</Border>
+									</Grid>
+								</Border>
+							</DataTemplate>
+						</CollectionView.ItemTemplate>
+					</CollectionView>
+				</Grid>
+			</Border>
+
+			<!-- Right panel : Header + States (05 Loading / 06 Empty list / 03 Selection / 04 Conversation) -->
+			<Border Grid.Column="1" BackgroundColor="White" Stroke="#E5E7EB" StrokeThickness="1">
+				<Grid RowDefinitions="60,*,76">
+					<!-- Right header -->
+					<Border Grid.Row="0" Stroke="#E5E7EB" StrokeThickness="1" Padding="24,0">
+						<Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" VerticalOptions="Center">
+							<Label Grid.Column="0"
+                                   Text="{Binding ActiveConversation.ContactName, TargetNullValue='Messages'}"
+                                   FontSize="16" FontAttributes="Bold" VerticalOptions="Center" TextColor="#111827" />
+							<Button Grid.Column="1" Text="Full screen / Windowed" Clicked="OnToggleWindowClicked"
+                                    BackgroundColor="#111827" TextColor="White" Padding="14,6" FontSize="12" CornerRadius="4" />
+						</Grid>
+					</Border>
+
+					<!-- Center area -->
+					<Grid Grid.Row="1">
+						<!-- 05 : Loading -->
+						<VerticalStackLayout IsVisible="{Binding IsLoading}" HorizontalOptions="Center" VerticalOptions="Center" Spacing="8">
+							<ActivityIndicator IsRunning="{Binding IsLoading}" Color="#111827" />
+							<Label Text="Loading conversations..." FontSize="15" FontAttributes="Bold" HorizontalOptions="Center" TextColor="#111827" />
+							<Label Text="Just a moment, your messages are on their way." FontSize="12" HorizontalOptions="Center" TextColor="#6B7280" />
+						</VerticalStackLayout>
+
+						<!-- 06 : Empty list -->
+						<VerticalStackLayout IsVisible="{Binding IsEmpty}" HorizontalOptions="Center" VerticalOptions="Center" Spacing="6">
+							<Label Text="No conversations" FontSize="15" FontAttributes="Bold" HorizontalOptions="Center" TextColor="#111827" />
+							<Label Text="Your conversations will appear here." FontSize="12" HorizontalOptions="Center" TextColor="#6B7280" />
+						</VerticalStackLayout>
+
+						<!-- 03 : No conversation selected -->
+						<VerticalStackLayout HorizontalOptions="Center" VerticalOptions="Center" Spacing="6">
+							<VerticalStackLayout.IsVisible>
+								<MultiBinding Converter="{StaticResource AllTrueConverter}">
+									<Binding Path="IsLoading" Converter="{StaticResource InvertedBoolConverter}" />
+									<Binding Path="IsEmpty" Converter="{StaticResource InvertedBoolConverter}" />
+									<Binding Path="ActiveConversation" Converter="{StaticResource NullToBoolConverter}" />
+								</MultiBinding>
+							</VerticalStackLayout.IsVisible>
+							<Label Text="Select a conversation" FontSize="15" FontAttributes="Bold" HorizontalOptions="Center" TextColor="#111827" />
+							<Label Text="Open a chat from the list on the left." FontSize="12" HorizontalOptions="Center" TextColor="#6B7280" />
+						</VerticalStackLayout>
+
+						<!-- 04 : Message bubbles -->
+						<Grid Padding="24,16" IsVisible="{Binding ActiveConversation, Converter={StaticResource NotNullToBoolConverter}}">
+							<CollectionView ItemsSource="{Binding ActiveMessages}"
+                                            SelectionMode="None"
+                                            ItemsUpdatingScrollMode="KeepLastItemInView">
+								<CollectionView.ItemTemplate>
+									<DataTemplate x:DataType="models:MessageBubble">
+										<Grid Margin="0,6" RowDefinitions="Auto,Auto" RowSpacing="3">
+											<Border Grid.Row="0" Padding="14,10" StrokeShape="RoundRectangle 12" MaximumWidthRequest="480">
+												<Border.Triggers>
+													<DataTrigger TargetType="Border" Binding="{Binding IsMine}" Value="True">
+														<Setter Property="BackgroundColor" Value="#111827" />
+														<Setter Property="HorizontalOptions" Value="End" />
+														<Setter Property="Margin" Value="80,0,0,0" />
+													</DataTrigger>
+													<DataTrigger TargetType="Border" Binding="{Binding IsMine}" Value="False">
+														<Setter Property="BackgroundColor" Value="#F3F4F6" />
+														<Setter Property="HorizontalOptions" Value="Start" />
+														<Setter Property="Margin" Value="0,0,80,0" />
+													</DataTrigger>
+												</Border.Triggers>
+												<Label Text="{Binding Content}" FontSize="14" LineBreakMode="WordWrap">
+													<Label.Triggers>
+														<DataTrigger TargetType="Label" Binding="{Binding IsMine}" Value="True">
+															<Setter Property="TextColor" Value="White" />
+														</DataTrigger>
+														<DataTrigger TargetType="Label" Binding="{Binding IsMine}" Value="False">
+															<Setter Property="TextColor" Value="#111827" />
+														</DataTrigger>
+													</Label.Triggers>
+												</Label>
+											</Border>
+
+											<Label Grid.Row="1" Text="{Binding Time}" FontSize="10" TextColor="#9CA3AF">
+												<Label.Triggers>
+													<DataTrigger TargetType="Label" Binding="{Binding IsMine}" Value="True">
+														<Setter Property="HorizontalOptions" Value="End" />
+													</DataTrigger>
+													<DataTrigger TargetType="Label" Binding="{Binding IsMine}" Value="False">
+														<Setter Property="HorizontalOptions" Value="Start" />
+													</DataTrigger>
+												</Label.Triggers>
+											</Label>
+										</Grid>
+									</DataTemplate>
+								</CollectionView.ItemTemplate>
+							</CollectionView>
+						</Grid>
+					</Grid>
+
+					<!-- Send bar at bottom right -->
+					<Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12" Padding="20,14" BackgroundColor="White">
+						<Entry Grid.Column="0" Text="{Binding NewMessageText}" Placeholder="Write a message..." BackgroundColor="White" TextColor="#111827" />
+						<Button Grid.Column="1" Text="Send" Command="{Binding SendMessageCommand}"
+                                BackgroundColor="#111827" TextColor="White" Padding="20,0" CornerRadius="4" />
+					</Grid>
+				</Grid>
+			</Border>
+		</Grid>
+	</Grid>
+</ContentPage>

@@ -1,0 +1,6 @@
+@Sendor.API_HostAddress = http://localhost:5190
+
+GET {{Sendor.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
