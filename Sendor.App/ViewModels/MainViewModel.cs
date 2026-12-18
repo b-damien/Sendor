@@ -6,110 +6,55 @@ using Sendor.App.Services;
 
 namespace Sendor.App.ViewModels;
 
-public partial class MainViewModel : ObservableObject
+public partial class MainViewModel : ObservableObject, IAsyncDisposable
 {
-    private readonly SendorApiClient _api = new();
-    private readonly SemaphoreSlim _syncLock = new(1, 1);
+    private readonly SendorApiClient _api;
+    private readonly ChatRealtimeService _realtime;
+    private readonly SemaphoreSlim _syncLock = new SemaphoreSlim(1, 1);
     private CancellationTokenSource? _pollingCts;
 
-    [ObservableProperty] private bool _isLoggedIn;
-    [ObservableProperty] private bool _isRegisterMode;
-    [ObservableProperty] private string _emailInput = string.Empty;
-    [ObservableProperty] private string _passwordInput = string.Empty;
-    [ObservableProperty] private string _nameShownInput = string.Empty;
-    [ObservableProperty] private string _loginError = string.Empty;
-    [ObservableProperty] private bool _hasLoginError;
+    public AuthViewModel Auth { get; }
 
+    [ObservableProperty] private bool _isLoggedIn;
     [ObservableProperty] private bool _isLoading;
     [ObservableProperty] private bool _isEmpty;
     [ObservableProperty] private UserSession? _currentUser;
+    [ObservableProperty] private ServiceConnectionStatus _serviceStatus = ServiceConnectionStatus.Unknown;
+    [ObservableProperty] private string _serviceStatusMessage = "Service non vérifié";
 
-    public ObservableCollection<ContactItem> RegisteredContacts { get; } = [];
+    public ObservableCollection<ContactItem> RegisteredContacts { get; } = new ObservableCollection<ContactItem>();
     [ObservableProperty] private ContactItem? _selectedContactToSend;
     [ObservableProperty] private string _recipientInput = string.Empty;
 
-    public ObservableCollection<ConversationItem> Conversations { get; } = [];
+    public ObservableCollection<ConversationItem> Conversations { get; } = new ObservableCollection<ConversationItem>();
     [ObservableProperty] private ConversationItem? _activeConversation;
 
-    public ObservableCollection<MessageBubble> ActiveMessages { get; } = [];
+    public ObservableCollection<MessageBubble> ActiveMessages { get; } = new ObservableCollection<MessageBubble>();
     [ObservableProperty] private string _newMessageText = string.Empty;
 
-    [RelayCommand]
-    private void SwitchToRegister()
+    public MainViewModel()
+        : this(new SendorApiClient(), new ChatRealtimeService())
     {
-        IsRegisterMode = true;
-        ClearError();
+    }
+
+    public MainViewModel(SendorApiClient api, ChatRealtimeService realtime)
+    {
+        _api = api;
+        _realtime = realtime;
+        Auth = new AuthViewModel(_api, () => ServiceStatus, RefreshServiceStatusAsync, InitializeSessionAsync);
+        _realtime.MessageReceived += OnRealtimeMessageReceived;
     }
 
     [RelayCommand]
-    private void SwitchToLogin()
+    public async Task RefreshServiceStatusAsync()
     {
-        IsRegisterMode = false;
-        ClearError();
-    }
+        ServiceConnectionStatus status = await _api.CheckHealthAsync();
+        if (status == ServiceStatus) return;
 
-    private void ClearError()
-    {
-        LoginError = string.Empty;
-        HasLoginError = false;
-    }
-
-    private void ShowError(string message)
-    {
-        LoginError = message;
-        HasLoginError = true;
-    }
-
-    [RelayCommand]
-    private async Task LoginAsync()
-    {
-        ClearError();
-        if (string.IsNullOrWhiteSpace(EmailInput) || string.IsNullOrWhiteSpace(PasswordInput))
-        {
-            ShowError("Please check your email and password.");
-            return;
-        }
-
-        try
-        {
-            var user = await _api.LoginAsync(EmailInput, PasswordInput);
-            if (user is null)
-            {
-                ShowError("Please check your email and password.");
-                return;
-            }
-            await InitializeSessionAsync(user);
-        }
-        catch
-        {
-            ShowError("Please check your email and password.");
-        }
-    }
-
-    [RelayCommand]
-    private async Task RegisterAsync()
-    {
-        ClearError();
-        if (string.IsNullOrWhiteSpace(EmailInput) || string.IsNullOrWhiteSpace(PasswordInput))
-        {
-            ShowError("Please check your email and password.");
-            return;
-        }
-
-        try
-        {
-            var user = await _api.RegisterAsync(EmailInput, PasswordInput, NameShownInput);
-            if (user is null)
-            {
-                ShowError("Unable to create account.");
-                return;
-            }
-            await InitializeSessionAsync(user);
-        }
-        catch
-        {
-            ShowError("Connection failed. Make sure the API service is running.");
-        }
+        ServiceStatus = status;
+        ServiceStatusMessage = status == ServiceConnectionStatus.Online
+            ? "Service SendorApi actif"
+            : "Service SendorApi hors ligne";
     }
 
     private async Task InitializeSessionAsync(UserSession user)
@@ -117,7 +62,7 @@ public partial class MainViewModel : ObservableObject
         CurrentUser = user;
         IsLoggedIn = true;
         IsLoading = true;
-
+        await RefreshServiceStatusAsync();
         await LoadContactsAndConversationsAsync();
         IsLoading = false;
 
@@ -132,20 +77,17 @@ public partial class MainViewModel : ObservableObject
         {
             try
             {
-                await Task.Delay(2500, token);
-                if (!await _syncLock.WaitAsync(0, token))
-                    continue;
+                await Task.Delay(4000, token);
+                await RefreshServiceStatusAsync();
+                if (!await _syncLock.WaitAsync(0, token)) continue;
 
                 try
                 {
                     await LoadContactsAndConversationsInternalAsync();
                     if (ActiveConversation is not null)
-                        await LoadConversationMessagesInternalAsync(ActiveConversation.Id);
+                        await LoadMessagesInternalAsync(ActiveConversation.Id, resetList: false);
                 }
-                finally
-                {
-                    _syncLock.Release();
-                }
+                finally { _syncLock.Release(); }
             }
             catch (TaskCanceledException) { break; }
         }
@@ -154,24 +96,16 @@ public partial class MainViewModel : ObservableObject
     public async Task LoadContactsAndConversationsAsync(bool silent = false)
     {
         if (CurrentUser is null) return;
-
         await _syncLock.WaitAsync();
-        try
-        {
-            await LoadContactsAndConversationsInternalAsync();
-        }
-        finally
-        {
-            _syncLock.Release();
-        }
+        try { await LoadContactsAndConversationsInternalAsync(); }
+        finally { _syncLock.Release(); }
     }
 
     private async Task LoadContactsAndConversationsInternalAsync()
     {
         if (CurrentUser is null) return;
-
-        var contacts = await _api.GetContactsAsync(CurrentUser.Id);
-        var convs = await _api.GetConversationsAsync(CurrentUser.Id);
+        List<ContactItem> contacts = await _api.GetContactsAsync(CurrentUser.Id);
+        List<SendorApiClient.ConversationDto> convs = await _api.GetConversationsAsync(CurrentUser.Id);
 
         MainThread.BeginInvokeOnMainThread(() =>
         {
@@ -181,253 +115,260 @@ public partial class MainViewModel : ObservableObject
         });
     }
 
-    private void SyncContacts(IEnumerable<ContactItem> contacts)
+    private void SyncContacts(List<ContactItem> contacts)
     {
-        var contactList = contacts.ToList();
-        var selectedId = SelectedContactToSend?.Id;
+        int? selectedId = SelectedContactToSend?.Id;
+        HashSet<int> incomingIds = contacts.Select((ContactItem c) => c.Id).ToHashSet();
 
         for (int i = RegisteredContacts.Count - 1; i >= 0; i--)
         {
-            if (!contactList.Any(c => c.Id == RegisteredContacts[i].Id))
+            if (!incomingIds.Contains(RegisteredContacts[i].Id))
                 RegisteredContacts.RemoveAt(i);
         }
 
-        foreach (var c in contactList)
+        for (int i = 0; i < contacts.Count; i++)
         {
-            var existing = RegisteredContacts.FirstOrDefault(x => x.Id == c.Id);
+            ContactItem incoming = contacts[i];
+            ContactItem? existing = RegisteredContacts.FirstOrDefault((ContactItem c) => c.Id == incoming.Id);
             if (existing is null)
             {
-                RegisteredContacts.Add(c);
+                RegisteredContacts.Insert(Math.Min(i, RegisteredContacts.Count), incoming);
             }
-            else if (existing.NameShown != c.NameShown)
+            else
             {
-                var idx = RegisteredContacts.IndexOf(existing);
-                RegisteredContacts[idx] = c;
+                int currentIndex = RegisteredContacts.IndexOf(existing);
+                int targetIndex = Math.Min(i, RegisteredContacts.Count - 1);
+                if (currentIndex >= 0 && currentIndex != targetIndex)
+                {
+                    RegisteredContacts.Move(currentIndex, targetIndex);
+                }
+                int finalIndex = RegisteredContacts.IndexOf(existing);
+                if (finalIndex >= 0 && !ReferenceEquals(RegisteredContacts[finalIndex], incoming))
+                {
+                    RegisteredContacts[finalIndex] = incoming;
+                }
             }
         }
 
         if (selectedId is not null)
-        {
-            SelectedContactToSend = RegisteredContacts.FirstOrDefault(c => c.Id == selectedId);
-        }
+            SelectedContactToSend = RegisteredContacts.FirstOrDefault((ContactItem c) => c.Id == selectedId);
     }
 
-    private void SyncConversations(IEnumerable<SendorApiClient.ConversationDto> convs)
+    private void SyncConversations(List<SendorApiClient.ConversationDto> convs)
     {
-        var sourceList = convs.ToList();
-        var activeId = ActiveConversation?.Id;
+        int? activeId = ActiveConversation?.Id;
+        HashSet<int> incomingIds = convs.Select((SendorApiClient.ConversationDto x) => x.Id).ToHashSet();
 
         for (int i = Conversations.Count - 1; i >= 0; i--)
         {
-            if (!sourceList.Any(x => x.Id == Conversations[i].Id))
-            {
+            if (!incomingIds.Contains(Conversations[i].Id))
                 Conversations.RemoveAt(i);
-            }
         }
 
-        ConversationItem? updatedActive = null;
-
-        for (int targetIndex = 0; targetIndex < sourceList.Count; targetIndex++)
+        for (int i = 0; i < convs.Count; i++)
         {
-            var item = sourceList[targetIndex];
-            int itemId = item.Id;
-            string contactName = item.ContactName;
-            string contactEmail = item.ContactEmail;
-            string lastMessagePreview = item.LastMessagePreview;
-            string displayTime = item.LastMessageDate.ToLocalTime().ToString("HH:mm");
-            int unreadCount = itemId == activeId ? 0 : item.UnreadMessages;
-            bool isSelected = itemId == activeId;
+            SendorApiClient.ConversationDto item = convs[i];
+            bool isSelected = item.Id == activeId;
+            string formattedTime = item.LastMessageDate.ToLocalTime().ToString("HH:mm");
+            int unread = isSelected ? 0 : item.UnreadMessages;
 
-            var existing = Conversations.FirstOrDefault(x => x.Id == itemId);
+            ConversationItem? existing = Conversations.FirstOrDefault((ConversationItem c) => c.Id == item.Id);
             if (existing is null)
             {
-                var created = new ConversationItem
+                ConversationItem created = new ConversationItem
                 {
-                    Id = itemId,
+                    Id = item.Id,
                     OtherUserId = item.OtherUserId,
-                    ContactName = contactName,
-                    ContactEmail = contactEmail,
-                    LastMessagePreview = lastMessagePreview,
-                    DisplayTime = displayTime,
-                    UnreadMessages = unreadCount,
+                    ContactName = item.ContactName,
+                    ContactEmail = item.ContactEmail,
+                    LastMessagePreview = item.LastMessagePreview,
+                    DisplayTime = formattedTime,
+                    UnreadMessages = unread,
                     IsSelected = isSelected
                 };
-
-                if (targetIndex <= Conversations.Count)
-                    Conversations.Insert(targetIndex, created);
-                else
-                    Conversations.Add(created);
-
-                if (isSelected)
-                    updatedActive = created;
+                int insertIndex = Math.Min(i, Conversations.Count);
+                Conversations.Insert(insertIndex, created);
+                if (isSelected) ActiveConversation = created;
             }
             else
             {
-                if (existing.ContactName != contactName) existing.ContactName = contactName;
-                if (existing.ContactEmail != contactEmail) existing.ContactEmail = contactEmail;
-                if (existing.LastMessagePreview != lastMessagePreview) existing.LastMessagePreview = lastMessagePreview;
-                if (existing.DisplayTime != displayTime) existing.DisplayTime = displayTime;
-                if (existing.UnreadMessages != unreadCount) existing.UnreadMessages = unreadCount;
-                if (existing.IsSelected != isSelected) existing.IsSelected = isSelected;
+                existing.ContactName = item.ContactName;
+                existing.ContactEmail = item.ContactEmail;
+                if (existing.LastMessagePreview != item.LastMessagePreview)
+                    existing.LastMessagePreview = item.LastMessagePreview;
+                if (existing.DisplayTime != formattedTime)
+                    existing.DisplayTime = formattedTime;
+                if (existing.UnreadMessages != unread)
+                    existing.UnreadMessages = unread;
+                if (existing.IsSelected != isSelected)
+                    existing.IsSelected = isSelected;
 
-                var currentIndex = Conversations.IndexOf(existing);
-                if (currentIndex != targetIndex && targetIndex < Conversations.Count)
-                {
+                int currentIndex = Conversations.IndexOf(existing);
+                int targetIndex = Math.Min(i, Conversations.Count - 1);
+                if (currentIndex != targetIndex && currentIndex >= 0)
                     Conversations.Move(currentIndex, targetIndex);
-                }
 
-                if (isSelected)
-                    updatedActive = existing;
+                if (isSelected) ActiveConversation = existing;
             }
-        }
-
-        if (activeId is not null && updatedActive is not null && !ReferenceEquals(ActiveConversation, updatedActive))
-        {
-            ActiveConversation = updatedActive;
         }
     }
 
     partial void OnSelectedContactToSendChanged(ContactItem? value)
     {
         if (value is null) return;
-
         RecipientInput = value.NameShown;
 
-        var existing = Conversations.FirstOrDefault(c =>
-            c.OtherUserId == value.Id ||
-            c.ContactName.Equals(value.NameShown, StringComparison.OrdinalIgnoreCase));
+        ConversationItem? existing = Conversations.FirstOrDefault((ConversationItem c) =>
+            c.OtherUserId == value.Id || c.ContactName.Equals(value.NameShown, StringComparison.OrdinalIgnoreCase));
 
-        if (existing is not null)
-        {
-            _ = SelectConversationAsync(existing);
-        }
-        else
-        {
-            foreach (var c in Conversations)
-                c.IsSelected = false;
+        if (existing is not null) { _ = SelectConversationAsync(existing); return; }
 
-            ActiveConversation = null;
-            ActiveMessages.Clear();
-        }
+        foreach (ConversationItem c in Conversations) c.IsSelected = false;
+        ActiveConversation = null;
+        ActiveMessages.Clear();
+        _ = _realtime.LeaveCurrentConversationAsync();
     }
 
     [RelayCommand]
     public async Task SelectConversationAsync(ConversationItem? conv)
     {
         if (conv is null) return;
-
         await _syncLock.WaitAsync();
-        try
-        {
-            foreach (var c in Conversations) c.IsSelected = c.Id == conv.Id;
-            conv.UnreadMessages = 0;
-            ActiveConversation = conv;
-            RecipientInput = conv.ContactName;
-
-            await LoadConversationMessagesInternalAsync(conv.Id, resetList: true);
-            await LoadContactsAndConversationsInternalAsync();
-        }
-        finally
-        {
-            _syncLock.Release();
-        }
+        try { await ActivateConversationLockedAsync(conv); }
+        finally { _syncLock.Release(); }
+        await ConnectRealtimeSafeAsync(conv.Id);
     }
 
-    private async Task LoadConversationMessagesAsync(int conversationId, bool silent = false)
+    private async Task ActivateConversationLockedAsync(ConversationItem conv)
     {
-        if (CurrentUser is null) return;
-
-        await _syncLock.WaitAsync();
-        try
-        {
-            await LoadConversationMessagesInternalAsync(conversationId);
-        }
-        finally
-        {
-            _syncLock.Release();
-        }
+        bool sameConversation = ActiveConversation?.Id == conv.Id;
+        foreach (ConversationItem c in Conversations) c.IsSelected = c.Id == conv.Id;
+        conv.UnreadMessages = 0;
+        ActiveConversation = conv;
+        RecipientInput = conv.ContactName;
+        await LoadMessagesInternalAsync(conv.Id, resetList: !sameConversation);
     }
 
-    private async Task LoadConversationMessagesInternalAsync(int conversationId, bool resetList = false)
+    private async Task LoadMessagesInternalAsync(int conversationId, bool resetList = false)
     {
         if (CurrentUser is null) return;
-        var msgs = await _api.GetMessagesAsync(conversationId, CurrentUser.Id);
+        List<SendorApiClient.MessageDto> msgs = await _api.GetMessagesAsync(conversationId, CurrentUser.Id);
 
         MainThread.BeginInvokeOnMainThread(() =>
         {
-            if (resetList)
+            if (resetList) ActiveMessages.Clear();
+            foreach (SendorApiClient.MessageDto m in msgs)
             {
-                ActiveMessages.Clear();
-            }
-
-            foreach (var m in msgs)
-            {
-                if (ActiveMessages.Any(x => x.Id == m.Id))
-                    continue;
-
-                ActiveMessages.Add(new MessageBubble
-                {
-                    Id = m.Id,
-                    Content = m.Content,
-                    Time = m.SentDate.ToLocalTime().ToString("HH:mm"),
-                    IsMine = m.SenderId == CurrentUser.Id
-                });
+                if (!ActiveMessages.Any((MessageBubble x) => x.Id == m.Id))
+                    ActiveMessages.Add(ToBubble(m, CurrentUser.Id));
             }
         });
     }
+
+    private void OnRealtimeMessageReceived(SendorApiClient.MessageDto message)
+    {
+        if (CurrentUser is null) return;
+        int currentUserId = CurrentUser.Id;
+
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            string formattedTime = message.SentDate.ToLocalTime().ToString("HH:mm");
+            bool isActive = ActiveConversation is not null && ActiveConversation.Id == message.ConversationId;
+
+            if (isActive && !ActiveMessages.Any((MessageBubble x) => x.Id == message.Id))
+            {
+                ActiveMessages.Add(ToBubble(message, currentUserId));
+            }
+
+            ConversationItem? conv = Conversations.FirstOrDefault((ConversationItem c) => c.Id == message.ConversationId);
+            if (conv is not null)
+            {
+                conv.LastMessagePreview = message.Content;
+                conv.DisplayTime = formattedTime;
+                if (!isActive && message.SenderId != currentUserId)
+                {
+                    conv.UnreadMessages += 1;
+                }
+
+                int currentIndex = Conversations.IndexOf(conv);
+                if (currentIndex > 0)
+                {
+                    Conversations.Move(currentIndex, 0);
+                }
+            }
+        });
+    }
+
+    private static MessageBubble ToBubble(SendorApiClient.MessageDto dto, int currentUserId) => new MessageBubble
+    {
+        Id = dto.Id,
+        Content = dto.Content,
+        Time = dto.SentDate.ToLocalTime().ToString("HH:mm"),
+        IsMine = dto.SenderId == currentUserId
+    };
 
     [RelayCommand]
     private async Task SendMessageAsync()
     {
         if (CurrentUser is null || string.IsNullOrWhiteSpace(NewMessageText)) return;
-
         await _syncLock.WaitAsync();
+        int? connectedId = null;
+
         try
         {
             int? convId = ActiveConversation?.Id;
             int? recipientId = SelectedContactToSend?.Id ?? ActiveConversation?.OtherUserId;
-            string? recipientNameOrEmail = string.IsNullOrWhiteSpace(RecipientInput)
-                ? ActiveConversation?.ContactName
-                : RecipientInput;
+            string? recipientNameOrEmail = string.IsNullOrWhiteSpace(RecipientInput) ? ActiveConversation?.ContactName : RecipientInput;
 
-            var ok = await _api.SendMessageAsync(
-                CurrentUser.Id,
-                convId,
-                recipientId,
-                recipientNameOrEmail,
-                NewMessageText);
+            bool ok = await _api.SendMessageAsync(CurrentUser.Id, convId, recipientId, recipientNameOrEmail, NewMessageText);
+            if (!ok) { await RefreshServiceStatusAsync(); return; }
 
-            if (ok)
+            NewMessageText = string.Empty;
+            await LoadContactsAndConversationsInternalAsync();
+
+            ConversationItem? target = Conversations.FirstOrDefault((ConversationItem c) =>
+                (recipientId.HasValue && c.OtherUserId == recipientId.Value) ||
+                (!string.IsNullOrWhiteSpace(recipientNameOrEmail) &&
+                 (c.ContactName.Equals(recipientNameOrEmail, StringComparison.OrdinalIgnoreCase) ||
+                  c.ContactEmail.Equals(recipientNameOrEmail, StringComparison.OrdinalIgnoreCase))));
+
+            if (target is not null)
             {
-                NewMessageText = string.Empty;
-
-                await LoadContactsAndConversationsInternalAsync();
-
-                var target = Conversations.FirstOrDefault(c =>
-                    (recipientId.HasValue && c.OtherUserId == recipientId.Value) ||
-                    (!string.IsNullOrWhiteSpace(recipientNameOrEmail) &&
-                     (c.ContactName.Equals(recipientNameOrEmail, StringComparison.OrdinalIgnoreCase) ||
-                      c.ContactEmail.Equals(recipientNameOrEmail, StringComparison.OrdinalIgnoreCase))));
-
-                if (target is not null)
-                {
-                    foreach (var c in Conversations)
-                        c.IsSelected = c.Id == target.Id;
-
-                    target.UnreadMessages = 0;
-                    ActiveConversation = target;
-                    RecipientInput = target.ContactName;
-                    await LoadConversationMessagesInternalAsync(target.Id, resetList: true);
-                }
-                else if (ActiveConversation is not null)
-                {
-                    await LoadConversationMessagesInternalAsync(ActiveConversation.Id);
-                }
+                await ActivateConversationLockedAsync(target);
+                connectedId = target.Id;
+            }
+            else if (ActiveConversation is not null)
+            {
+                await LoadMessagesInternalAsync(ActiveConversation.Id, resetList: false);
             }
         }
-        finally
+        finally { _syncLock.Release(); }
+
+        if (connectedId.HasValue) await ConnectRealtimeSafeAsync(connectedId.Value);
+    }
+
+    private async Task ConnectRealtimeSafeAsync(int conversationId)
+    {
+        try
         {
-            _syncLock.Release();
+            await _realtime.ConnectAndJoinAsync(conversationId);
+            if (ServiceStatus == ServiceConnectionStatus.Online)
+            {
+                ServiceStatusMessage = "Service SendorApi actif (temps réel connecté)";
+            }
         }
+        catch (Exception ex)
+        {
+            ServiceStatusMessage = $"Repli HTTP ({ex.Message})";
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _pollingCts?.Cancel();
+        _pollingCts?.Dispose();
+        _realtime.MessageReceived -= OnRealtimeMessageReceived;
+        await _realtime.DisposeAsync();
+        _syncLock.Dispose();
     }
 }

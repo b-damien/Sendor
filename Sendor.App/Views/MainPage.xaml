@@ -23,58 +23,58 @@
 
 				<!-- Login Title -->
 				<Label Text="Sign in" FontSize="20" FontAttributes="Bold" HorizontalOptions="Center" TextColor="#111827"
-                       IsVisible="{Binding IsRegisterMode, Converter={StaticResource InvertedBoolConverter}}" />
+                       IsVisible="{Binding Auth.IsRegisterMode, Converter={StaticResource InvertedBoolConverter}}" />
 
 				<!-- Register Title -->
 				<Label Text="Create an account" FontSize="20" FontAttributes="Bold" HorizontalOptions="Center" TextColor="#111827"
-                       IsVisible="{Binding IsRegisterMode}" />
+                       IsVisible="{Binding Auth.IsRegisterMode}" />
 
-				<VerticalStackLayout Spacing="6" IsVisible="{Binding IsRegisterMode}">
+				<VerticalStackLayout Spacing="6" IsVisible="{Binding Auth.IsRegisterMode}">
 					<Label Text="Display name" FontSize="12" FontAttributes="Bold" TextColor="#374151" />
-					<Entry Text="{Binding NameShownInput}" Placeholder="e.g. Camille Dupont" BackgroundColor="White" TextColor="#111827" />
+					<Entry Text="{Binding Auth.NameShownInput}" Placeholder="e.g. Camille Dupont" BackgroundColor="White" TextColor="#111827" />
 				</VerticalStackLayout>
 
 				<VerticalStackLayout Spacing="6">
 					<Label Text="Email address" FontSize="12" FontAttributes="Bold" TextColor="#374151" />
-					<Entry Text="{Binding EmailInput}" Placeholder="name@example.com" Keyboard="Email" BackgroundColor="White" TextColor="#111827" />
+					<Entry Text="{Binding Auth.EmailInput}" Placeholder="name@example.com" Keyboard="Email" BackgroundColor="White" TextColor="#111827" />
 				</VerticalStackLayout>
 
 				<VerticalStackLayout Spacing="6">
 					<Label Text="Password" FontSize="12" FontAttributes="Bold" TextColor="#374151" />
-					<Entry Text="{Binding PasswordInput}" Placeholder="Enter your password" IsPassword="True" BackgroundColor="White" TextColor="#111827" />
+					<Entry Text="{Binding Auth.PasswordInput}" Placeholder="Enter your password" IsPassword="True" BackgroundColor="White" TextColor="#111827" />
 				</VerticalStackLayout>
 
 				<!-- Block 07 : Login Error -->
-				<Border IsVisible="{Binding HasLoginError}" BackgroundColor="#F3F4F6" Stroke="#D1D5DB" StrokeThickness="1" Padding="12">
+				<Border IsVisible="{Binding Auth.HasLoginError}" BackgroundColor="#F3F4F6" Stroke="#D1D5DB" StrokeThickness="1" Padding="12">
 					<VerticalStackLayout Spacing="2">
 						<Label Text="Sign in failed" FontSize="12" FontAttributes="Bold" TextColor="#111827" />
-						<Label Text="{Binding LoginError}" FontSize="12" TextColor="#4B5563" />
+						<Label Text="{Binding Auth.LoginError}" FontSize="12" TextColor="#4B5563" />
 					</VerticalStackLayout>
 				</Border>
 
-				<Button Text="Sign in" Command="{Binding LoginCommand}"
+				<Button Text="Sign in" Command="{Binding Auth.LoginCommand}"
                         BackgroundColor="#111827" TextColor="White" HeightRequest="42" CornerRadius="4"
-                        IsVisible="{Binding IsRegisterMode, Converter={StaticResource InvertedBoolConverter}}" />
+                        IsVisible="{Binding Auth.IsRegisterMode, Converter={StaticResource InvertedBoolConverter}}" />
 
-				<Button Text="Create my account" Command="{Binding RegisterCommand}"
+				<Button Text="Create my account" Command="{Binding Auth.RegisterCommand}"
                         BackgroundColor="#111827" TextColor="White" HeightRequest="42" CornerRadius="4"
-                        IsVisible="{Binding IsRegisterMode}" />
+                        IsVisible="{Binding Auth.IsRegisterMode}" />
 
 				<HorizontalStackLayout HorizontalOptions="Center" Spacing="6"
-                                       IsVisible="{Binding IsRegisterMode, Converter={StaticResource InvertedBoolConverter}}">
+                                       IsVisible="{Binding Auth.IsRegisterMode, Converter={StaticResource InvertedBoolConverter}}">
 					<Label Text="Don't have an account yet?" FontSize="12" TextColor="#6B7280" />
 					<Label Text="Create an account" FontSize="12" TextColor="#111827" TextDecorations="Underline">
 						<Label.GestureRecognizers>
-							<TapGestureRecognizer Command="{Binding SwitchToRegisterCommand}" />
+							<TapGestureRecognizer Command="{Binding Auth.SwitchToRegisterCommand}" />
 						</Label.GestureRecognizers>
 					</Label>
 				</HorizontalStackLayout>
 
-				<HorizontalStackLayout HorizontalOptions="Center" Spacing="6" IsVisible="{Binding IsRegisterMode}">
+				<HorizontalStackLayout HorizontalOptions="Center" Spacing="6" IsVisible="{Binding Auth.IsRegisterMode}">
 					<Label Text="Already have an account?" FontSize="12" TextColor="#6B7280" />
 					<Label Text="Sign in" FontSize="12" TextColor="#111827" TextDecorations="Underline">
 						<Label.GestureRecognizers>
-							<TapGestureRecognizer Command="{Binding SwitchToLoginCommand}" />
+							<TapGestureRecognizer Command="{Binding Auth.SwitchToLoginCommand}" />
 						</Label.GestureRecognizers>
 					</Label>
 				</HorizontalStackLayout>
@@ -140,11 +140,16 @@
 				<Grid RowDefinitions="60,*,76">
 					<!-- Right header -->
 					<Border Grid.Row="0" Stroke="#E5E7EB" StrokeThickness="1" Padding="24,0">
-						<Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" VerticalOptions="Center">
+						<Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" VerticalOptions="Center">
 							<Label Grid.Column="0"
                                    Text="{Binding ActiveConversation.ContactName, TargetNullValue='Messages'}"
                                    FontSize="16" FontAttributes="Bold" VerticalOptions="Center" TextColor="#111827" />
-							<Button Grid.Column="1" Text="Full screen / Windowed" Clicked="OnToggleWindowClicked"
+							<HorizontalStackLayout Grid.Column="1" Spacing="6" VerticalOptions="Center">
+								<Label Text="{Binding ServiceStatusMessage}" FontSize="12" TextColor="#4B5563" VerticalOptions="Center" />
+								<Button Text="Check" Command="{Binding RefreshServiceStatusCommand}"
+                                        BackgroundColor="#F3F4F6" TextColor="#111827" Padding="10,4" FontSize="11" CornerRadius="4" />
+							</HorizontalStackLayout>
+							<Button Grid.Column="2" Text="Full screen / Windowed" Clicked="OnToggleWindowClicked"
                                     BackgroundColor="#111827" TextColor="White" Padding="14,6" FontSize="12" CornerRadius="4" />
 						</Grid>
 					</Border>
@@ -181,7 +186,7 @@
 						<Grid Padding="24,16" IsVisible="{Binding ActiveConversation, Converter={StaticResource NotNullToBoolConverter}}">
 							<CollectionView ItemsSource="{Binding ActiveMessages}"
                                             SelectionMode="None"
-                                            ItemsUpdatingScrollMode="KeepLastItemInView">
+                                            ItemSizingStrategy="MeasureFirstItem">
 								<CollectionView.ItemTemplate>
 									<DataTemplate x:DataType="models:MessageBubble">
 										<Grid Margin="0,6" RowDefinitions="Auto,Auto" RowSpacing="3">

@@ -1,9 +1,7 @@
-﻿using Microsoft.Maui.LifecycleEvents;
-#if WINDOWS
-using Microsoft.UI;
-using Microsoft.UI.Windowing;
-using WinRT.Interop;
-#endif
+﻿using Microsoft.Extensions.Logging;
+using Sendor.App.Services;
+using Sendor.App.ViewModels;
+using Sendor.App.Views;
 
 namespace Sendor.App;
 
@@ -11,31 +9,35 @@ public static class MauiProgram
 {
     public static MauiApp CreateMauiApp()
     {
-        var builder = MauiApp.CreateBuilder();
+        MauiAppBuilder builder = MauiApp.CreateBuilder();
         builder
             .UseMauiApp<App>()
-            .ConfigureFonts(fonts =>
+            .ConfigureFonts((IFontCollection fonts) =>
             {
                 fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
                 fonts.AddFont("OpenSans-Semibold.ttf", "OpenSansSemibold");
             });
 
-        builder.ConfigureLifecycleEvents(events =>
+        builder.Services.AddSingleton<HttpClient>((IServiceProvider sp) =>
         {
-#if WINDOWS
-            events.AddWindows(windows =>
+            HttpClient client = new HttpClient
             {
-                windows.OnWindowCreated(window =>
-                {
-                    var handle = WindowNative.GetWindowHandle(window);
-                    var windowId = Win32Interop.GetWindowIdFromWindow(handle);
-                    var appWindow = AppWindow.GetFromWindowId(windowId);
-                    appWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
-                });
-            });
-#endif
+                BaseAddress = new Uri("http://localhost:5180"),
+                Timeout = TimeSpan.FromSeconds(5)
+            };
+            return client;
         });
 
-        return builder.Build();
+        builder.Services.AddSingleton<SendorApiClient>();
+        builder.Services.AddSingleton<ChatRealtimeService>();
+        builder.Services.AddSingleton<MainViewModel>();
+        builder.Services.AddSingleton<MainPage>();
+
+#if DEBUG
+        builder.Logging.AddDebug();
+#endif
+
+        MauiApp app = builder.Build();
+        return app;
     }
 }

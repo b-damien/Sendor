@@ -1,45 +1,37 @@
-﻿using System.Diagnostics;
-using Sendor.App.ViewModels;
-#if WINDOWS
-using Microsoft.UI.Windowing;
-using WinRT.Interop;
-#endif
+﻿using Sendor.App.ViewModels;
 
 namespace Sendor.App.Views;
 
 public partial class MainPage : ContentPage
 {
-    public MainPage()
+    private readonly MainViewModel _viewModel;
+
+    public MainPage(MainViewModel viewModel)
     {
         InitializeComponent();
-        BindingContext = new MainViewModel();
-    }
-
-    private void OnNewWindowClicked(object? sender, EventArgs e)
-    {
-        if (!string.IsNullOrWhiteSpace(Environment.ProcessPath))
-        {
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = Environment.ProcessPath,
-                UseShellExecute = true
-            });
-        }
+        _viewModel = viewModel;
+        BindingContext = _viewModel;
     }
 
     private void OnToggleWindowClicked(object? sender, EventArgs e)
     {
-#if WINDOWS
-        var win = Application.Current?.Windows.FirstOrDefault()?.Handler?.PlatformView as Microsoft.UI.Xaml.Window;
-        if (win is null) return;
+        Window? window = GetParentWindow();
+        if (window is null)
+        {
+            return;
+        }
 
-        var handle = WindowNative.GetWindowHandle(win);
-        var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(handle);
-        var appWindow = AppWindow.GetFromWindowId(windowId);
+        if (window.DisplayDensity > 0)
+        {
+            bool isMaximized = window.Width >= 1400 && window.Height >= 850;
+            window.Width = isMaximized ? 1100 : 1600;
+            window.Height = isMaximized ? 720 : 960;
+        }
+    }
 
-        appWindow.SetPresenter(appWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen
-            ? AppWindowPresenterKind.Overlapped
-            : AppWindowPresenterKind.FullScreen);
-#endif
+    protected override async void OnDisappearing()
+    {
+        base.OnDisappearing();
+        await _viewModel.DisposeAsync();
     }
 }
