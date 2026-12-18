@@ -8,6 +8,7 @@ public partial class SendorApiProgram
     public static WebApplication CreateWebApplication(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+        builder.Host.UseWindowsService();
 
         var dbPath = Path.Combine(AppContext.BaseDirectory, "sendor.db");
         builder.Services.AddDbContext<SendorDbContext>(options =>
