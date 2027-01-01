@@ -2,6 +2,8 @@
 
 namespace Sendor.App.Converters;
 
+// Permet de convertir les bool pour les affichages XAML
+// Adapte viewmodel <-> view (XAML) pour les propriétés booléennes.
 public class InvertedBoolConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
