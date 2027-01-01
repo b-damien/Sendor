@@ -5,7 +5,7 @@ var builder = Host.CreateApplicationBuilder(args);
 // Srvice de l'API
 builder.Services.AddWindowsService(options =>
 {
-    options.ServiceName = "SendorApiService";
+    options.ServiceName = "SendorApi";
 });
 
 // Tâche de fond 

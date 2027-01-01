@@ -1,50 +1,42 @@
 # SendorApi — Windows Service Setup
 
-Guide to publish `Sendor.API` and run it as a background Windows Service (`SendorApi`) listening on `http://localhost:5180`.
+Guide to publish `Sendor.ApiService`, which hosts `Sendor.API`, and run it as a background Windows Service (`SendorApi`) listening on `http://localhost:5180`.
 
 ## Prerequisites
 
 - .NET SDK (`net10.0`)
 - Windows machine with **Administrator** privileges (required for `sc.exe` service management)
-- NuGet package `Microsoft.Extensions.Hosting.WindowsServices` (`10.0.16`) referenced in `Sendor.API.csproj`
+- NuGet package `Microsoft.Extensions.Hosting.WindowsServices` (`10.0.16`) referenced in `Sendor.ApiService.csproj`
 
-## 1. Enable Windows Service Support in Code
+## 1. How It Fits Together
 
-In `Sendor.API/Program.cs`, register Windows Service hosting on the web application builder:
+- `Sendor.API`: the API itself (routes, SignalR, database).
+- `Sendor.ApiService`: the Windows Service host. `ApiHostWorker` starts and stops the API.
 
-```csharp
-var builder = WebApplication.CreateBuilder(args);
-builder.Host.UseWindowsService();
-```
+Windows Service support is enabled in `Sendor.ApiService/Program.cs` with `AddWindowsService`.
 
-Restore packages from the `Sendor.API` folder:
+## 2. Publish `Sendor.ApiService`
 
-```powershell
-cd Q:\Sendor\Sendor.API
-dotnet restore
-```
-
-## 2. Publish `Sendor.API`
-
-Publish **only** `Sendor.API.csproj` (avoid publishing the solution file directly so multi-target MAUI projects or sibling projects do not cause publish conflicts):
+Publish **only** `Sendor.ApiService.csproj`, which includes `Sendor.API` (avoid publishing the solution file directly so multi-target MAUI projects or sibling projects do not cause publish conflicts):
 
 ```powershell
-cd Q:\Sendor\Sendor.API
-dotnet publish .\Sendor.API.csproj -c Release -o "C:\Services\SendorApi"
+cd Q:\Sendor\Sendor.ApiService
+dotnet publish .\Sendor.ApiService.csproj -c Release -o "C:\Services\SendorApi"
 ```
 
-Check the generated executable name inside `C:\Services\SendorApi` (typically `Sendor.API.exe` or `Sendor.Api.exe`).
+The service executable is `C:\Services\SendorApi\Sendor.ApiService.exe`.
 
 ## 3. Create, Start, and Verify the Windows Service
 
 Open **PowerShell or Command Prompt as Administrator** and run:
 
 ```powershell
-sc.exe create SendorApi binPath= '"C:\Services\SendorApi\Sendor.API.exe"' start= auto
+sc.exe create SendorApi binPath= '"C:\Services\SendorApi\Sendor.ApiService.exe"' start= auto
 sc.exe start SendorApi
 sc.exe query SendorApi
 ```
 
+- If the service already exists and runs `Sendor.API.exe`, stop it, then point it to the new executable instead of creating it: `sc.exe config SendorApi binPath= '"C:\Services\SendorApi\Sendor.ApiService.exe"'`.
 - `start= auto` configures the service to start automatically with Windows.
 - `STATE : 4 RUNNING` in `sc.exe query SendorApi` confirms the service is active.
 
@@ -72,7 +64,7 @@ sc.exe delete SendorApi
 
 ## Notes
 
-- **SQLite database (`sendor.db`):** `Program.cs` builds the database path using `Path.Combine(AppContext.BaseDirectory, "sendor.db")`. When running as a Windows Service from `C:\Services\SendorApi`, `sendor.db` lives in `C:\Services\SendorApi\sendor.db`.
+- **SQLite database (`sendor.db`):** `Program.cs` uses the `DbPath` setting if present (set in `appsettings.Development.json`), otherwise `sendor.db` next to the executable. When running as a Windows Service from `C:\Services\SendorApi`, `sendor.db` lives in `C:\Services\SendorApi\sendor.db`.
 - **Logs / errors:** If `sc.exe start SendorApi` fails or stops immediately, check Windows **Event Viewer** (`Windows Logs > Application`).
 
 

@@ -13,8 +13,8 @@ public class ApiHostWorker(ILogger<ApiHostWorker> logger) : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         logger.LogInformation("Démarrage de l'API Sendor sur http://localhost:5180...");
-        // Construit l'API définie dans Sendor.API/Program.cs ([] = aucun argument).
-        _webApp = SendorApiProgram.CreateWebApplication([]);
+        // Construit l'API définie dans Sendor.API/Program.cs (contentRoot = dossier où lire appsettings.json).
+        _webApp = SendorApiProgram.CreateWebApplication([$"--contentRoot={AppContext.BaseDirectory}"]);
         // Lance l'API et attend ici jusqu'à son arrêt.
         await _webApp.RunAsync("http://localhost:5180");
     }

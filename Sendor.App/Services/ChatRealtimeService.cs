@@ -34,10 +34,14 @@ public class ChatRealtimeService : IAsyncDisposable
                     {
                         MessageReceived?.Invoke(message);
                     });
+
+                _connection.Reconnected += OnReconnectedAsync;
             }
 
             if (_connection.State == HubConnectionState.Disconnected)
             {
+                // Nouvelle connexion : le serveur ne nous a plus dans aucun groupe.
+                _joinedConversationId = null;
                 await _connection.StartAsync();
             }
 
@@ -54,6 +58,28 @@ public class ChatRealtimeService : IAsyncDisposable
                     _joinedConversationId = conversationId;
                 }
             }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public bool IsJoined(int conversationId) =>
+        _connection?.State == HubConnectionState.Connected && _joinedConversationId == conversationId;
+
+    // Après une reconnexion, le ConnectionId a changé : il faut rejoindre le groupe à nouveau.
+    private async Task OnReconnectedAsync(string? connectionId)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            if (_connection is null || !_joinedConversationId.HasValue) return;
+
+            int conversationId = _joinedConversationId.Value;
+            _joinedConversationId = null;
+            await _connection.InvokeAsync("JoinConversation", conversationId);
+            _joinedConversationId = conversationId;
         }
         finally
         {

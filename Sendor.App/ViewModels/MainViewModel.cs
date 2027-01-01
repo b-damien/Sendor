@@ -83,6 +83,14 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
                         await LoadMessagesInternalAsync(ActiveConversation.Id, resetList: false);
                 }
                 finally { _syncLock.Release(); }
+
+                // Rétablit le temps réel s'il a été perdu (coupure longue, service redémarré).
+                if (ActiveConversation is not null &&
+                    ServiceStatus == ServiceConnectionStatus.Online &&
+                    !_realtime.IsJoined(ActiveConversation.Id))
+                {
+                    await ConnectRealtimeSafeAsync(ActiveConversation.Id);
+                }
             }
             catch (TaskCanceledException) { break; }
         }
@@ -138,7 +146,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
                     RegisteredContacts.Move(currentIndex, targetIndex);
                 }
                 int finalIndex = RegisteredContacts.IndexOf(existing);
-                if (finalIndex >= 0 && !ReferenceEquals(RegisteredContacts[finalIndex], incoming))
+                if (finalIndex >= 0 && RegisteredContacts[finalIndex] != incoming)
                 {
                     RegisteredContacts[finalIndex] = incoming;
                 }
@@ -210,11 +218,11 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     partial void OnSelectedContactToSendChanged(ContactItem? value)
     {
-        if (value is null) return;
+        if (value is null || ActiveConversation?.OtherUserId == value.Id) return;
         RecipientInput = value.NameShown;
 
-        ConversationItem? existing = Conversations.FirstOrDefault((ConversationItem c) =>
-            c.OtherUserId == value.Id || c.ContactName.Equals(value.NameShown, StringComparison.OrdinalIgnoreCase));
+        // Recherche par Id : deux contacts peuvent porter le même nom.
+        ConversationItem? existing = Conversations.FirstOrDefault((ConversationItem c) => c.OtherUserId == value.Id);
 
         if (existing is not null) { _ = SelectConversationAsync(existing); return; }
 
@@ -241,6 +249,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         conv.UnreadMessages = 0;
         ActiveConversation = conv;
         RecipientInput = conv.ContactName;
+        SelectedContactToSend = RegisteredContacts.FirstOrDefault((ContactItem c) => c.Id == conv.OtherUserId);
         await LoadMessagesInternalAsync(conv.Id, resetList: !sameConversation);
     }
 
@@ -311,21 +320,33 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
         try
         {
-            int? convId = ActiveConversation?.Id;
-            int? recipientId = SelectedContactToSend?.Id ?? ActiveConversation?.OtherUserId;
-            string? recipientNameOrEmail = string.IsNullOrWhiteSpace(RecipientInput) ? ActiveConversation?.ContactName : RecipientInput;
+            // Le destinataire saisi est prioritaire : la conversation ouverte ne sert que s'il lui correspond.
+            string typed = RecipientInput?.Trim() ?? string.Empty;
+            bool toActive = ActiveConversation is not null &&
+                MatchesRecipient(typed, ActiveConversation.ContactName, ActiveConversation.ContactEmail);
+            bool toSelected = !toActive && SelectedContactToSend is not null &&
+                MatchesRecipient(typed, SelectedContactToSend.NameShown, SelectedContactToSend.Email);
+
+            int? convId = toActive ? ActiveConversation!.Id : null;
+            int? recipientId = toActive ? ActiveConversation!.OtherUserId : toSelected ? SelectedContactToSend!.Id : null;
+            string? recipientNameOrEmail = typed.Length == 0 ? null : typed;
 
             bool ok = await _api.SendMessageAsync(CurrentUser.Id, convId, recipientId, recipientNameOrEmail, NewMessageText);
-            if (!ok) { await RefreshServiceStatusAsync(); return; }
+            if (!ok)
+            {
+                await RefreshServiceStatusAsync();
+                if (ServiceStatus == ServiceConnectionStatus.Online)
+                    ServiceStatusMessage = "Message non envoyé : vérifiez le destinataire";
+                return;
+            }
 
             NewMessageText = string.Empty;
             await LoadContactsAndConversationsInternalAsync();
 
             ConversationItem? target = Conversations.FirstOrDefault((ConversationItem c) =>
-                (recipientId.HasValue && c.OtherUserId == recipientId.Value) ||
-                (!string.IsNullOrWhiteSpace(recipientNameOrEmail) &&
-                 (c.ContactName.Equals(recipientNameOrEmail, StringComparison.OrdinalIgnoreCase) ||
-                  c.ContactEmail.Equals(recipientNameOrEmail, StringComparison.OrdinalIgnoreCase))));
+                recipientId.HasValue
+                    ? c.OtherUserId == recipientId.Value
+                    : MatchesRecipient(typed, c.ContactName, c.ContactEmail));
 
             if (target is not null)
             {
@@ -341,6 +362,12 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
         if (connectedId.HasValue) await ConnectRealtimeSafeAsync(connectedId.Value);
     }
+
+    // Champ vide = pas de destinataire saisi, donc on garde celui proposé.
+    private static bool MatchesRecipient(string typed, string name, string email) =>
+        typed.Length == 0 ||
+        name.Equals(typed, StringComparison.OrdinalIgnoreCase) ||
+        email.Equals(typed, StringComparison.OrdinalIgnoreCase);
 
     private async Task ConnectRealtimeSafeAsync(int conversationId)
     {

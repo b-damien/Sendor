@@ -10,9 +10,9 @@ public partial class SendorApiProgram
     public static WebApplication CreateWebApplication(string[] args)
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
-        builder.Host.UseWindowsService();
+        // Le mode service Windows est géré par Sendor.ApiService, qui appelle cette méthode
 
-        // Configuration du chgemin de fichier .db
+        // Chemin du fichier .db : réglage DbPath, sinon à côté de l'exécutable
         string dbPath = builder.Configuration["DbPath"] ?? Path.Combine(AppContext.BaseDirectory, "sendor.db");
         builder.Services.AddDbContext<SendorDbContext>(
             (DbContextOptionsBuilder options) => options.UseSqlite($"Data Source={dbPath}"));
@@ -22,7 +22,7 @@ public partial class SendorApiProgram
 
         app.MapHub<ChatHub>("/hubs/chat");
 
-        // 
+        // Au démarrage : crée la base et ses tables si besoin
         using (IServiceScope scope = app.Services.CreateScope())
         {
             // accès db

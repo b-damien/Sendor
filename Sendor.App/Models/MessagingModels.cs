@@ -9,10 +9,17 @@ public partial class ConversationItem : ObservableObject
 {
     public int Id { get; set; }
     public int OtherUserId { get; set; }
-    public string ContactName { get; set; } = string.Empty;
     public string ContactEmail { get; set; } = string.Empty;
-    public string LastMessagePreview { get; set; } = string.Empty;
-    public string DisplayTime { get; set; } = string.Empty;
+
+    // [ObservableProperty] prévient l'écran à chaque changement de valeur.
+    [ObservableProperty]
+    private string _contactName = string.Empty;
+
+    [ObservableProperty]
+    private string _lastMessagePreview = string.Empty;
+
+    [ObservableProperty]
+    private string _displayTime = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasUnread))]
