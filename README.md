@@ -62,9 +62,20 @@ sc.exe stop SendorApi
 sc.exe delete SendorApi
 ```
 
+## Database Location
+
+The SQLite database is here:
+
+```text
+C:\Services\SendorApi\sendor.db
+```
+
+- **Windows Service:** `sendor.db` is created next to the executable.
+- **Development (`dotnet run`, Visual Studio):** the same file is used, through the `DbPath` setting in `Sendor.API/appsettings.Development.json`.
+- **Backup:** stop the service first, then copy `sendor.db` along with `sendor.db-wal` and `sendor.db-shm` if they exist.
+
 ## Notes
 
-- **SQLite database (`sendor.db`):** `Program.cs` uses the `DbPath` setting if present (set in `appsettings.Development.json`), otherwise `sendor.db` next to the executable. When running as a Windows Service from `C:\Services\SendorApi`, `sendor.db` lives in `C:\Services\SendorApi\sendor.db`.
 - **Logs / errors:** If `sc.exe start SendorApi` fails or stops immediately, check Windows **Event Viewer** (`Windows Logs > Application`).
 
 
