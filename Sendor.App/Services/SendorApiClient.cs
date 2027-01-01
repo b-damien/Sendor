@@ -4,6 +4,7 @@ using Sendor.App.Models;
 
 namespace Sendor.App.Services;
 
+// État du serveur, affiché en haut de l'écran.
 public enum ServiceConnectionStatus
 {
     Unknown,
@@ -11,6 +12,7 @@ public enum ServiceConnectionStatus
     Offline
 }
 
+// Payload : les données envoyées au serveur, converties en JSON.
 public record LoginPayload(string Email, string Password);
 public record RegisterPayload(string Email, string Password, string? NameShown);
 public record SendMessagePayload(
@@ -20,14 +22,17 @@ public record SendMessagePayload(
     string? RecipientNameOrEmail,
     string Content);
 
+// Chaque méthode attrape les erreurs réseau et renvoie null, false ou une liste vide au lieu de planter.
 public class SendorApiClient
 {
+    // Un seul HttpClient, réutilisé pour toutes les requêtes. Abandonne après 5 secondes sans réponse.
     private readonly HttpClient _http = new HttpClient
     {
         BaseAddress = new Uri("http://localhost:5180"),
         Timeout = TimeSpan.FromSeconds(5)
     };
 
+    // Vérifie que le serveur répond, avec une requête simple.
     public async Task<ServiceConnectionStatus> CheckHealthAsync(CancellationToken cancellationToken = default)
     {
         try
@@ -40,16 +45,19 @@ public class SendorApiClient
 
             return ServiceConnectionStatus.Offline;
         }
+        // Serveur injoignable.
         catch (HttpRequestException)
         {
             return ServiceConnectionStatus.Offline;
         }
+        // Délai de 5 secondes dépassé.
         catch (TaskCanceledException)
         {
             return ServiceConnectionStatus.Offline;
         }
     }
 
+    // Connexion. Renvoie l'utilisateur, ou null si c'est refusé ou si le serveur ne répond pas.
     public async Task<UserSession?> LoginAsync(string email, string password, CancellationToken cancellationToken = default)
     {
         try
@@ -74,6 +82,7 @@ public class SendorApiClient
         }
     }
 
+    // Inscription. Même principe que LoginAsync.
     public async Task<UserSession?> RegisterAsync(string email, string password, string? nameShown, CancellationToken cancellationToken = default)
     {
         try
@@ -98,6 +107,7 @@ public class SendorApiClient
         }
     }
 
+    // Tous les comptes, sauf le mien.
     public async Task<List<ContactItem>> GetContactsAsync(int currentUserId, CancellationToken cancellationToken = default)
     {
         try
@@ -117,6 +127,7 @@ public class SendorApiClient
         }
     }
 
+    // Mes conversations, avec l'aperçu et le nombre de non-lus.
     public async Task<List<ConversationDto>> GetConversationsAsync(int userId, CancellationToken cancellationToken = default)
     {
         try
@@ -136,6 +147,7 @@ public class SendorApiClient
         }
     }
 
+    // Les messages d'une conversation. Le serveur les marque aussi comme lus.
     public async Task<List<MessageDto>> GetMessagesAsync(int conversationId, int currentUserId, CancellationToken cancellationToken = default)
     {
         try
@@ -155,6 +167,7 @@ public class SendorApiClient
         }
     }
 
+    // Envoie un message. Renvoie true si le serveur l'a accepté.
     public async Task<bool> SendMessageAsync(
         int senderId,
         int? conversationId,
@@ -185,6 +198,7 @@ public class SendorApiClient
         }
     }
 
+    // DTO les données reçues du serveur. 
     public record ConversationDto(
         int Id,
         int OtherUserId,
