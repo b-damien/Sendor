@@ -26,9 +26,6 @@ public partial class SendorApiProgram
         {
             SendorDbContext db = scope.ServiceProvider.GetRequiredService<SendorDbContext>();
             db.Database.EnsureCreated();
-            SeedDb.SeedAsync(db, (string password) => PasswordService.HashPassword(password))
-                .GetAwaiter()
-                .GetResult();
         }
 
         // 1. Authentication (Login / Register)

@@ -32,11 +32,6 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     public ObservableCollection<MessageBubble> ActiveMessages { get; } = new ObservableCollection<MessageBubble>();
     [ObservableProperty] private string _newMessageText = string.Empty;
 
-    public MainViewModel()
-        : this(new SendorApiClient(), new ChatRealtimeService())
-    {
-    }
-
     public MainViewModel(SendorApiClient api, ChatRealtimeService realtime)
     {
         _api = api;
@@ -93,7 +88,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
-    public async Task LoadContactsAndConversationsAsync(bool silent = false)
+    public async Task LoadContactsAndConversationsAsync()
     {
         if (CurrentUser is null) return;
         await _syncLock.WaitAsync();

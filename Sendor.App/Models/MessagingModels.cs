@@ -3,10 +3,7 @@
 namespace Sendor.App.Models;
 
 public record UserSession(int Id, string Email, string NameShown);
-public record ContactItem(int Id, string Email, string NameShown)
-{
-    public string Label => $"{NameShown} ({Email})";
-}
+public record ContactItem(int Id, string Email, string NameShown);
 
 public partial class ConversationItem : ObservableObject
 {

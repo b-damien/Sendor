@@ -74,3 +74,9 @@ sc.exe delete SendorApi
 
 - **SQLite database (`sendor.db`):** `Program.cs` builds the database path using `Path.Combine(AppContext.BaseDirectory, "sendor.db")`. When running as a Windows Service from `C:\Services\SendorApi`, `sendor.db` lives in `C:\Services\SendorApi\sendor.db`.
 - **Logs / errors:** If `sc.exe start SendorApi` fails or stops immediately, check Windows **Event Viewer** (`Windows Logs > Application`).
+
+
+## View architecture 
+```powershell
+start .\architecture.html
+```

@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Architecture et flux Sendor</title>
+<meta name="claude:search" content="Schéma technique complet de l'application de messagerie Sendor en C#. Carte des processus et composants, diagrammes de séquence de chaque flux, threads et verrous, index des méthodes avec leurs appelants, routes HTTP, modèle de données et points à corriger. Blocs vert et rose, diagrammes SVG. Aussi : diagramme d'architecture, call graph, documentation de code.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#04140d);--ink:light-dark(#000,#eefaf4);--mut:light-dark(#4a4a4a,#a9c2b6);--line:light-dark(#cfcfcf,#2b4438);--app:#00a86b;--srv:#ffd6e0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(28px,4vw,56px) max(16px,calc(50vw - 620px))}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;font-weight:800;margin:0 0 12px}
+h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;font-weight:800;margin:0 0 10px}
+h3{font-size:20px;line-height:1.25;margin:36px 0 6px}
+p{max-width:70ch;margin:0 0 14px}
+code{font:.9em/1.4 Consolas,ui-monospace,monospace;overflow-wrap:anywhere}
+.scroll{overflow-x:auto}
+nav{position:sticky;top:0;z-index:2;background:#000;padding:0 max(16px,calc(50vw - 620px));display:flex;gap:22px}
+nav a{flex:none;color:#fff;text-decoration:none;font-weight:600;line-height:48px}
+nav a:hover{text-decoration:underline}a:focus-visible,.scroll:focus-visible{outline:3px solid var(--app);outline-offset:2px}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:"Schibsted Grotesk",system-ui,sans-serif;font-size:14px;fill:var(--ink)}
+#map{min-width:1000px}#map .f text,#map text.k{fill:#000}#map .b rect,#map .b path{fill:var(--bg);stroke:#000}#map .b text{fill:var(--ink)}#map .t{font-weight:800;font-size:16px}
+.seq{min-width:1040px}.h{font-weight:800}svg text.r{fill:var(--mut);font-size:13px}.halo{paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:0}
+.two>div{padding:24px}.app{background:var(--app);color:#000}.srv{background:var(--srv);color:#000}.blk{background:#000;color:#fff}
+.two h3{margin-top:0}ol,ul{padding-left:22px;margin:0}li{margin:0 0 7px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-weight:800;border-bottom:2px solid var(--ink);padding:8px 14px 8px 0}
+td{vertical-align:top;border-bottom:1px solid var(--line);padding:8px 14px 8px 0}
+#idx table{table-layout:fixed}#idx th:first-child{width:36%}#idx th:nth-child(3){width:19%}
+.iss{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:26px 40px;margin-top:22px}
+.iss h3{margin:0 0 4px}.iss p{margin:0 0 4px}.iss small{font-size:14px}
+#fix{background:var(--srv);color:#000}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0 3px 7em}.stack td::before{content:attr(data-l);float:left;width:6.5em;margin-left:-7em;color:var(--mut)}}
+</style></head><body>
+<header>
+<h1>Architecture et flux Sendor</h1>
+<p>Deux processus sur la même machine : l'application MAUI et un serveur ASP.NET Core qui détient la base SQLite. Ils se parlent en HTTP pour toutes les actions, et en SignalR pour recevoir les messages de la conversation ouverte. Une relecture HTTP toutes les 4 s rattrape le reste.</p>
+<div class="scroll" tabindex="0" aria-label="Carte défilante"><svg id="map" viewBox="0 0 1200 680" role="img" aria-label="Carte : la page MainPage commande les ViewModels, qui appellent SendorApiClient en HTTP et ChatRealtimeService en SignalR ; le serveur répond par ses endpoints et ChatHub et stocke dans sendor.db.">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#000"/></marker><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<rect width="560" height="680" fill="#00a86b"/><rect x="720" width="480" height="680" fill="#ffd6e0"/>
+<text class="k t" x="24" y="36">Processus client : Sendor.App (MAUI)</text><text class="k t" x="744" y="36">Processus serveur : port 5180</text>
+<g class="b">
+<rect x="24" y="60" width="512" height="74"/><text class="t" x="40" y="90">MainPage (.xaml et .xaml.cs)</text><text x="40" y="114">bindings, commandes, 4 convertisseurs</text>
+<rect x="24" y="200" width="220" height="80"/><text class="t" x="40" y="230">AuthViewModel</text><text x="40" y="254">connexion, inscription</text>
+<rect x="290" y="200" width="246" height="80"/><text class="t" x="306" y="230">MainViewModel</text><text x="306" y="254">état, boucle 4 s, _syncLock</text>
+<rect x="24" y="350" width="220" height="90"/><text class="t" x="40" y="380">SendorApiClient</text><text x="40" y="404">son propre HttpClient</text><text x="40" y="424">délai max. 5 s</text>
+<rect x="290" y="350" width="246" height="90"/><text class="t" x="306" y="380">ChatRealtimeService</text><text x="306" y="404">HubConnection, _gate</text><text x="306" y="424">suit 1 conversation à la fois</text>
+<rect x="24" y="570" width="512" height="80"/><text class="t" x="40" y="600">Models</text><text x="40" y="624">UserSession, ContactItem, ConversationItem, MessageBubble</text>
+<rect x="744" y="60" width="205" height="74"/><text class="t" x="758" y="90">Sendor.API.exe</text><text x="758" y="114">Main()</text>
+<rect x="971" y="60" width="205" height="74"/><text class="t" x="985" y="90">Sendor.ApiService</text><text x="985" y="114">ApiHostWorker</text>
+<rect x="744" y="190" width="432" height="74"/><text class="t" x="758" y="220">CreateWebApplication()</text><text x="758" y="244">DI, EnsureCreated, hub et 6 routes</text>
+<rect x="744" y="360" width="205" height="70"/><text class="t" x="758" y="390">ChatHub</text><text x="758" y="413">Join / Leave, groupes</text>
+<rect x="971" y="360" width="205" height="70"/><text class="t" x="985" y="390">PasswordService</text><text x="985" y="413">PBKDF2, SHA-256</text>
+<rect x="744" y="475" width="205" height="70"/><text class="t" x="758" y="505">Endpoints HTTP</text><text x="758" y="528">6 lambdas, Program.cs</text>
+<rect x="971" y="475" width="205" height="70"/><text class="t" x="985" y="505">SendorDbContext</text><text x="985" y="528">1 par requête</text>
+<path d="M971 604v44c0 16 205 16 205 0v-44c0-16-205-16-205 0z"/><path d="M971 604c0 16 205 16 205 0" /><text class="t" x="985" y="643">sendor.db (SQLite)</text></g>
+<g fill="none" stroke="#000" stroke-width="2"><g marker-end="url(#a)">
+<path d="M134 134V200"/><path d="M390 134V200"/><path d="M290 240H244"/><path d="M90 280V350"/><path d="M330 280V316H190V350"/><path d="M400 280V350"/>
+<path d="M846 134V190"/><path d="M1073 134V190"/><path d="M846 264V360"/><path d="M846 475V430"/><path d="M949 510H971"/><path d="M949 490H960V395H971"/><path d="M1073 545V592"/></g>
+<g stroke-dasharray="6 5" marker-end="url(#a)"><path d="M460 200V134"/><path d="M470 350V280"/></g></g>
+<g class="f"><text x="144" y="172">Auth.*Command</text><text x="382" y="172" text-anchor="end">commandes</text><text x="468" y="172">notifie</text><text x="478" y="322">événement</text>
+<text x="856" y="166">au choix</text><text x="1083" y="166">au choix</text><text x="856" y="318">MapHub, MapGet, MapPost</text><text x="838" y="458" text-anchor="end">IHubContext</text></g>
+<g fill="none" style="stroke:var(--ink)" stroke-width="3" marker-start="url(#g)" marker-end="url(#g)"><path d="M562 395H718"/><path d="M562 510H718"/></g>
+<g stroke="#000" stroke-width="3" fill="none"><path d="M536 395H560M720 395H744M134 440V510H560M720 510H744"/></g>
+<text class="h" x="640" y="380" text-anchor="middle">SignalR</text><text x="640" y="420" text-anchor="middle">/hubs/chat</text><text class="h" x="640" y="495" text-anchor="middle">HTTP + JSON</text><text x="640" y="535" text-anchor="middle">/api/*</text>
+</svg></div>
+</header>
+<nav class="scroll" aria-label="Sections"><a href="#start">Démarrage</a><a href="#flux">Flux</a><a href="#threads">Threads</a><a href="#api">Routes et données</a><a href="#idx">Index des méthodes</a><a href="#types">Interfaces</a><a href="#fix">À corriger</a></nav>
+
+<section id="start"><h2>Au démarrage, chaque processus construit son graphe d'objets</h2>
+<p>Lancez un seul des deux hôtes serveur : ils écoutent sur le même port, et chacun crée sa propre <code>sendor.db</code> à côté de son exécutable.</p>
+<div class="two"><div class="app"><h3>Client : Sendor.App</h3><ol>
+<li>La plateforme démarre : <code>WinUI.App</code> (Windows), <code>MainApplication</code> puis <code>MainActivity</code> (Android), <code>Program.Main</code> puis <code>AppDelegate</code> (iOS, Mac).</li>
+<li>Toutes appellent <code>MauiProgram.CreateMauiApp()</code>, qui enregistre les singletons <code>SendorApiClient</code>, <code>ChatRealtimeService</code>, <code>MainViewModel</code> et <code>MainPage</code>.</li>
+<li><code>App()</code> charge les convertisseurs, puis <code>CreateWindow()</code> crée <code>AppShell</code>.</li>
+<li>Le <code>ContentTemplate</code> d'AppShell demande <code>MainPage</code> à l'injection de dépendances, qui crée d'abord les services, puis <code>MainViewModel</code>.</li>
+<li><code>MainViewModel</code> crée lui-même <code>AuthViewModel</code> avec trois délégués, et s'abonne à <code>MessageReceived</code>.</li>
+<li><code>MainPage</code> pose son <code>BindingContext</code>. L'écran de connexion s'affiche ; aucun appel réseau n'est encore parti.</li></ol></div>
+<div class="srv"><h3>Serveur : deux façons de l'héberger</h3><ol>
+<li><b>Direct</b> (service <code>SendorApi</code> du README) : <code>Main()</code> appelle <code>CreateWebApplication(args)</code>, puis <code>app.Run("http://localhost:5180")</code>.</li>
+<li><b>Par le worker</b> (service <code>SendorApiService</code>) : l'hôte démarre <code>ApiHostWorker.ExecuteAsync()</code>, qui appelle la même méthode, puis <code>RunAsync</code> sur le même port.</li></ol>
+<h3 style="margin-top:20px">Dans CreateWebApplication</h3><ol>
+<li><code>UseWindowsService</code>, <code>AddDbContext</code>, <code>AddSignalR</code>.</li><li><code>MapHub&lt;ChatHub&gt;("/hubs/chat")</code>.</li>
+<li><code>EnsureCreated()</code> crée le schéma s'il manque. Une base neuve est vide : les comptes se créent par l'inscription.</li><li>Les 6 routes sont déclarées.</li></ol></div></div></section>
+
+<section id="flux"><h2>Les flux, appel par appel</h2>
+<p>Lisez de haut en bas. Trait plein : appel. Pointillé : retour ou notification. Le nombre après « : » est la ligne du fichier. Colonnes vertes : client. Colonnes roses : serveur.</p><div id="seqs"></div></section>
+
+<section id="threads"><h2>Le client vit sur le thread d'interface, sauf la réception SignalR</h2>
+<p>Le projet ne crée aucun thread à la main : ni <code>new Thread</code>, ni <code>Task.Run</code>. Tout repose sur <code>async/await</code> et sur le pool de threads .NET.</p>
+<div class="two"><div class="app"><h3>Thread d'interface</h3><ul><li>XAML, commandes et bindings</li><li>Tout le code des ViewModels : sans <code>ConfigureAwait(false)</code>, la suite d'un <code>await</code> revient ici</li><li><code>RefreshLoopAsync</code> aussi : c'est une boucle asynchrone, pas un thread dédié</li><li>Les blocs <code>BeginInvokeOnMainThread</code></li></ul></div>
+<div class="blk"><h3>Pool de threads du client</h3><ul><li>Entrées-sorties de <code>HttpClient</code></li><li>Minuterie de <code>Task.Delay(4000)</code></li><li>Boucle de réception de <code>HubConnection</code></li><li><code>MessageReceived</code>, donc le début de <code>OnRealtimeMessageReceived</code></li></ul></div>
+<div class="srv"><h3>Pool de threads du serveur</h3><ul><li>Chaque requête HTTP, avec son <code>SendorDbContext</code></li><li>Chaque appel du hub, avec une nouvelle instance de <code>ChatHub</code></li><li><code>ApiHostWorker.ExecuteAsync</code></li><li>SQLite n'a pas d'E/S asynchrones : les méthodes EF <code>Async</code> occupent le thread pendant la requête</li></ul></div></div>
+<div id="hop"></div>
+<h3>Deux verrous, tous deux des SemaphoreSlim(1, 1)</h3>
+<table class="stack"><thead><tr><th>Verrou</th><th>Pris par</th><th>Si occupé</th><th>Protège</th></tr></thead><tbody>
+<tr><td><code>_syncLock</code> (MainViewModel)</td><td><code>LoadContactsAndConversationsAsync</code>, <code>SelectConversationAsync</code>, <code>SendMessageAsync</code></td><td>Attend</td><td>Les chargements et le changement de conversation</td></tr>
+<tr><td><code>_syncLock</code> (MainViewModel)</td><td><code>RefreshLoopAsync</code>, avec <code>WaitAsync(0)</code></td><td>Saute ce tour</td><td>Évite d'empiler les relectures</td></tr>
+<tr><td><code>_gate</code> (ChatRealtimeService)</td><td><code>ConnectAndJoinAsync</code>, <code>LeaveCurrentConversationAsync</code>, <code>DisposeAsync</code></td><td>Attend</td><td>La connexion et le groupe rejoint</td></tr></tbody></table>
+<p style="margin-top:14px"><code>_syncLock</code> est toujours relâché avant d'appeler <code>ConnectAndJoinAsync</code>, et le code qui tient <code>_gate</code> ne demande jamais <code>_syncLock</code> : pas d'interblocage entre eux. <code>CancellationTokenSource _pollingCts</code> arrête la boucle de 4 s.</p></section>
+
+<section id="api"><h2>Six routes, un hub, trois tables</h2>
+<table class="stack" id="routes"><thead><tr><th>Route</th><th>Appelée par</th><th>Base de données</th><th>Réponses</th></tr></thead><tbody></tbody></table>
+<h3>Hub /hubs/chat</h3><p>Le client appelle <code>JoinConversation(id)</code> et <code>LeaveConversation(id)</code>. Le serveur envoie <code>ReceiveMessage(MessageDto)</code> au groupe <code>conversation-{id}</code>. Aucun message n'est envoyé par le hub : l'envoi passe toujours par <code>POST /api/messages</code>.</p>
+<h3>Tables et clés</h3>
+<div class="scroll" tabindex="0" aria-label="Modèle de données"><svg viewBox="0 0 1100 215" style="min-width:900px" role="img" aria-label="Une conversation référence deux utilisateurs ; un message référence une conversation et un expéditeur.">
+<g fill="#ffd6e0"><rect x="0" y="20" width="250" height="140"/><rect x="425" y="20" width="250" height="140"/><rect x="850" y="20" width="250" height="140"/></g>
+<g><text class="h" x="16" y="46" style="fill:#000">User</text><text x="16" y="72" style="fill:#000">Id</text><text x="16" y="94" style="fill:#000">Email (unique)</text><text x="16" y="116" style="fill:#000">NameShown</text><text x="16" y="138" style="fill:#000">PasswordHash</text>
+<text class="h" x="441" y="46" style="fill:#000">Conversation</text><text x="441" y="72" style="fill:#000">Id</text><text x="441" y="94" style="fill:#000">User1Id, User2Id</text><text x="441" y="116" style="fill:#000">LastMessagePreview</text><text x="441" y="138" style="fill:#000">LastMessageDate</text>
+<text class="h" x="866" y="46" style="fill:#000">Message</text><text x="866" y="72" style="fill:#000">Id</text><text x="866" y="94" style="fill:#000">ConversationId, SenderId</text><text x="866" y="116" style="fill:#000">Content, SentDate</text><text x="866" y="138" style="fill:#000">IsRead</text></g>
+<g fill="none" style="stroke:var(--ink)" stroke-width="2" marker-end="url(#g)"><path d="M425 90H252"/><path d="M850 90H677"/><path d="M975 160V190H125V162"/></g>
+<text x="338" y="78" text-anchor="middle">User1Id, User2Id</text><text x="338" y="112" text-anchor="middle">Restrict</text><text x="763" y="78" text-anchor="middle">ConversationId</text><text x="763" y="112" text-anchor="middle">Cascade</text><text x="550" y="209" text-anchor="middle">SenderId, Restrict</text></svg></div></section>
+
+<section id="idx"><h2>Chaque méthode et ses appelants</h2><p>Le numéro est la ligne de la déclaration. « UI » : thread d'interface ; « pool » : pool de threads.</p><div id="files"></div></section>
+
+<section id="types"><h2>Aucune interface n'est définie par le projet</h2><p>Les classes concrètes sont injectées directement. Les interfaces et classes de base viennent toutes des frameworks.</p>
+<table class="stack"><thead><tr><th>Interface ou base</th><th>Dans Sendor</th><th>Qui l'utilise</th></tr></thead><tbody>
+<tr><td><code>IValueConverter</code></td><td><code>InvertedBoolConverter</code>, <code>NullToBoolConverter</code>, <code>NotNullToBoolConverter</code></td><td>Les bindings <code>IsVisible</code> de MainPage.xaml</td></tr>
+<tr><td><code>IMultiValueConverter</code></td><td><code>AllTrueConverter</code></td><td>Le message « Select a conversation »</td></tr>
+<tr><td><code>ObservableObject</code> (<code>INotifyPropertyChanged</code>)</td><td><code>MainViewModel</code>, <code>AuthViewModel</code>, <code>ConversationItem</code></td><td>Le moteur de binding MAUI</td></tr>
+<tr><td><code>IRelayCommand</code>, <code>IAsyncRelayCommand</code></td><td>Commandes générées par <code>[RelayCommand]</code> : <code>LoginAsync</code> donne <code>LoginCommand</code></td><td>Boutons et gestes du XAML</td></tr>
+<tr><td><code>IAsyncDisposable</code></td><td><code>MainViewModel</code>, <code>ChatRealtimeService</code></td><td><code>MainPage.OnDisappearing</code></td></tr>
+<tr><td><code>BackgroundService</code> (<code>IHostedService</code>)</td><td><code>ApiHostWorker</code></td><td>L'hôte générique .NET</td></tr>
+<tr><td><code>Hub</code>, <code>IHubContext&lt;ChatHub&gt;</code></td><td><code>ChatHub</code></td><td>SignalR ; <code>POST /api/messages</code> pour la diffusion</td></tr>
+<tr><td><code>DbContext</code></td><td><code>SendorDbContext</code></td><td>Les routes et <code>CreateWebApplication</code></td></tr></tbody></table></section>
+
+<section id="fix"><h2>Ce que le schéma révèle à corriger</h2><p>Constats tirés de la lecture du code ; l'application n'a pas été exécutée. Le premier peut envoyer un message à la mauvaise personne.</p><div class="iss" id="iss"></div></section>
+
+<script>{
+const E=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'),$=i=>document.getElementById(i);
+const L=['MainPage','ViewModels','Services client','Sendor.API','sendor.db'],C=[0,0,0,1,1];
+// étape : [de, vers, libellé, référence, 1 si retour] ; une chaîne seule = note
+function seq(title,intro,steps,lanes=L,cols=C){
+ const W=1160,g=(W-270)/(lanes.length-1),x=i=>82+g*i,H=70+steps.length*50;let s='';
+ lanes.forEach((n,i)=>{s+=`<line x1="${x(i)}" x2="${x(i)}" y1="36" y2="${H}" style="stroke:var(--line)" stroke-width="2"/><rect x="${x(i)-80}" width="160" height="36" fill="${['#00a86b','#ffd6e0','#000'][cols[i]]}" ${cols[i]==2?'style="stroke:var(--line)"':''}/><text class="h" x="${x(i)}" y="23" text-anchor="middle" style="fill:${cols[i]==2?'#fff':'#000'}">${n}</text>`});
+ steps.forEach((t,k)=>{const y=82+k*50;
+  if(typeof t=='string'){s+=`<rect x="0" y="${y-25}" width="${W}" height="34" style="fill:var(--bg);stroke:var(--ink)"/><text x="14" y="${y-3}">${E(t)}</text>`;return}
+  const[a,b,l,r,d]=t,st=`fill="none" style="stroke:var(--ink)" stroke-width="2" marker-end="url(#g)" ${d?'stroke-dasharray="6 5"':''}`;
+  if(a==b)s+=`<path d="M${x(a)} ${y-16}h20v18h-18" ${st}/><text class="halo" x="${x(a)+28}" y="${y-8}">${E(l)}</text><text class="r halo" x="${x(a)+28}" y="${y+9}">${E(r||'')}</text>`;
+  else{const m=Math.min(x(a),x(b))+(b>a?10:22);s+=`<path d="M${x(a)} ${y}H${x(b)+(b>a?-2:2)}" ${st}/><text class="halo" x="${m}" y="${y-7}">${E(l)}</text><text class="r halo" x="${m}" y="${y+16}">${E(r||'')}</text>`}});
+ return `<h3>${title}</h3><p>${intro}</p><div class="scroll" tabindex="0" aria-label="${title}"><svg class="seq" viewBox="0 0 ${W} ${H}" role="img" aria-label="${title}">${s}</svg></div>`}
+$('seqs').innerHTML=[
+seq('Se connecter ou créer un compte','La réussite charge les données puis lance la boucle de 4 s.',[
+[0,1,'Auth.LoginCommand','AuthViewModel:61'],[1,2,'LoginAsync(email, mdp)','SendorApiClient:53'],[2,3,'POST /api/auth/login','Program:32'],[3,4,'Users.FirstOrDefaultAsync','recherche par email'],[3,3,'VerifyPassword','PasswordServices:24'],[3,2,'200 UserDto, ou 401','',1],[2,1,'UserSession, ou null','',1],
+[1,1,'InitializeSessionAsync(user)','MainViewModel:55'],[1,2,'CheckHealthAsync','via RefreshServiceStatus:44'],[1,2,'GetContacts, GetConversations','LoadContacts…Internal:99'],[2,3,'GET contacts, conversations','Program:73 et 84'],[3,4,'Users, Conversations, Messages',''],[2,1,'deux listes','',1],[1,0,'SyncContacts, SyncConversations','MainViewModel:113 et 152',1],[1,1,'_ = RefreshLoopAsync(token)','MainViewModel:69, sans await'],
+'Si la session est null : RefreshServiceStatusAsync distingue « serveur éteint » de « identifiants refusés », puis ShowError affiche le message.',
+'Inscription : même chemin par RegisterAsync:93 et POST /api/auth/register, avec HashPassword, INSERT User, ou 409 si l\'email existe.']),
+seq('Ouvrir une conversation','Lire les messages les marque aussi comme lus côté serveur.',[
+[0,1,'SelectConversationCommand','MainViewModel:228'],[1,1,'_syncLock.WaitAsync',''],[1,1,'ActivateConversationLocked','MainViewModel:237'],[1,2,'GetMessagesAsync','via LoadMessagesInternal:247'],[2,3,'GET …/{id}/messages','Program:113'],[3,4,'IsRead = true, puis SELECT',''],[3,1,'List<MessageDto>','',1],[1,0,'ActiveMessages rempli','ToBubble:297',1],[1,1,'_syncLock.Release',''],[1,2,'ConnectAndJoinAsync(id)','via ConnectRealtimeSafe:345'],[2,2,'StartAsync si déconnecté','ChatRealtimeService:41'],[2,3,'LeaveConversation(ancienne)','ChatHub:13'],[2,3,'JoinConversation(id)','ChatHub:7'],
+'Si SignalR échoue, l\'exception est attrapée et le statut affiche « Repli HTTP » : la boucle de 4 s continue de faire arriver les messages.']),
+seq('Choisir un contact dans la liste','Le setter généré appelle OnSelectedContactToSendChanged.',[
+[0,1,'SelectedContactToSend','OnSelectedContact…:211'],[1,1,'cherche la conversation',''],'Conversation trouvée : SelectConversationAsync, comme ci-dessus.',[1,0,'ActiveMessages.Clear()','sinon : rien à afficher',1],[1,2,'LeaveCurrentConversation','ChatRealtimeService:64'],[2,3,'LeaveConversation(id)','ChatHub:13']]),
+seq('Envoyer un message','Un seul POST crée la conversation au besoin, enregistre le message et le diffuse.',[
+[0,1,'SendMessageCommand','MainViewModel:306'],[1,1,'_syncLock.WaitAsync',''],[1,2,'SendMessageAsync(…)','SendorApiClient:158'],[2,3,'POST /api/messages','Program:139'],[3,4,'trouve ou crée Conversation','Program:146-187'],[3,4,'INSERT Message, aperçu à jour','Program:201'],[3,2,'ReceiveMessage au groupe','IHubContext, Program:212',1],[3,1,'200 MessageDto, lu comme true','',1],[1,2,'recharge contacts et convs','LoadContacts…Internal:99'],[1,2,'recharge les messages','ActivateConversationLocked:237'],[1,0,'listes à jour','',1],[1,1,'_syncLock.Release',''],[1,2,'ConnectAndJoinAsync(id)','ChatRealtimeService:19'],
+'L\'expéditeur reçoit aussi sa propre diffusion s\'il est dans le groupe. Le contrôle sur Id évite l\'affichage en double.']),
+seq('La relecture toutes les 4 s','C\'est elle qui fait apparaître les nouveaux messages des conversations non ouvertes et leurs compteurs.',[
+[1,1,'Task.Delay(4000, token)','RefreshLoopAsync:69'],[1,2,'CheckHealthAsync','SendorApiClient:31'],[2,3,'GET contacts?currentUserId=0','sert de test de santé'],[1,1,'_syncLock.WaitAsync(0)','occupé : tour sauté'],[1,2,'GetContactsAsync','SendorApiClient:101'],[1,2,'GetConversationsAsync','SendorApiClient:120'],[3,4,'2 requêtes par conversation','Program:92-107'],[1,2,'GetMessagesAsync','si conversation ouverte'],[1,0,'listes fusionnées','Sync…, BeginInvoke',1],[1,1,'_syncLock.Release','puis on recommence']]),
+seq('Fermer la page','',[
+[0,0,'OnDisappearing()','MainPage.xaml.cs:32'],[0,1,'DisposeAsync()','MainViewModel:361'],[1,1,'_pollingCts.Cancel()','arrête la boucle'],[1,2,'retire le handler, DisposeAsync','ChatRealtimeService:83'],[2,3,'fermeture de la connexion','quitte aussi les groupes']])].join('').replace(/<p><\/p>/g,'');
+$('hop').innerHTML=seq('Un message reçu en direct change deux fois de thread','Le passage par BeginInvokeOnMainThread est indispensable : les collections liées au XAML ne se modifient que sur le thread d\'interface.',[
+[2,2,'POST /api/messages','Program:139'],[2,1,'ReceiveMessage(MessageDto)','WebSocket en général',1],[1,1,'On<MessageDto> : MessageReceived','ChatRealtimeService:31'],[1,1,'OnRealtimeMessageReceived','MainViewModel:263'],[1,0,'BeginInvokeOnMainThread','MainViewModel:268'],[0,0,'ActiveMessages.Add, si Id absent','MainViewModel:275'],[0,0,'aperçu, heure, remontée en tête','MainViewModel:278-292']],['Interface','Pool client','Pool serveur'],[0,2,1]);
+const tb=rows=>rows.map(r=>'<tr>'+r.map((c,i)=>`<td>${i?c:`<code>${E(c)}</code>`}</td>`).join('')+'</tr>').join('');
+$('routes').tBodies[0].innerHTML=tb([
+['POST /api/auth/login','LoginAsync','Lit User','200, 401'],['POST /api/auth/register','RegisterAsync','Lit puis crée User','200, 409'],['GET /api/contacts','GetContactsAsync, CheckHealthAsync','Lit User','200'],['GET /api/conversations','GetConversationsAsync','Lit Conversation, puis User et le nombre de non-lus pour chacune','200'],['GET /api/conversations/{id}/messages','GetMessagesAsync','Met IsRead à true, puis lit Message','200'],['POST /api/messages','SendMessageAsync','Lit User et Conversation, crée Message, parfois Conversation','200, 400, 404']]);
+const F=[
+['Sendor.App : démarrage',[['MauiProgram.CreateMauiApp :10','Points d\'entrée des 4 plateformes','UI'],['App() :5','MAUI, via UseMauiApp','UI'],['App.CreateWindow :10','MAUI, à l\'ouverture','UI'],['AppShell() :5','App.CreateWindow','UI']]],
+['Sendor.App/Views/MainPage.xaml.cs',[['MainPage(viewModel) :9','Injection de dépendances, depuis AppShell.xaml','UI'],['OnToggleWindowClicked :16','Bouton « Full screen / Windowed »','UI'],['OnDisappearing :32','MAUI, quand la page disparaît','UI']]],
+['Sendor.App/ViewModels/AuthViewModel.cs',[['AuthViewModel(…) :22','Constructeur de MainViewModel','UI'],['SwitchToRegister :35','Lien « Create an account »','UI'],['SwitchToLogin :42','Lien « Sign in »','UI'],['ClearError :48','SwitchToRegister, SwitchToLogin, LoginAsync, RegisterAsync','UI'],['ShowError :54','LoginAsync, RegisterAsync','UI'],['LoginAsync :61','Bouton « Sign in »','UI'],['RegisterAsync :93','Bouton « Create my account »','UI']]],
+['Sendor.App/ViewModels/MainViewModel.cs',[['MainViewModel(api, realtime) :35','Injection de dépendances','UI'],['RefreshServiceStatusAsync :44','Bouton « Check », InitializeSessionAsync, RefreshLoopAsync, SendMessageAsync en échec, AuthViewModel par délégué','UI'],['InitializeSessionAsync :55','AuthViewModel, par le délégué _onAuthenticatedAsync','UI'],['RefreshLoopAsync :69','InitializeSessionAsync, sans await','UI'],['LoadContactsAndConversationsAsync :91','InitializeSessionAsync','UI'],['LoadContactsAndConversationsInternalAsync :99','LoadContactsAndConversationsAsync, RefreshLoopAsync, SendMessageAsync','UI'],['SyncContacts :113','LoadContactsAndConversationsInternalAsync','UI'],['SyncConversations :152','LoadContactsAndConversationsInternalAsync','UI'],['OnSelectedContactToSendChanged :211','Setter généré de SelectedContactToSend (Picker, SyncContacts)','UI'],['SelectConversationAsync :228','Clic sur une conversation, OnSelectedContactToSendChanged','UI'],['ActivateConversationLockedAsync :237','SelectConversationAsync, SendMessageAsync','UI'],['LoadMessagesInternalAsync :247','ActivateConversationLockedAsync, RefreshLoopAsync, SendMessageAsync','UI'],['OnRealtimeMessageReceived :263','Événement ChatRealtimeService.MessageReceived','pool, puis UI'],['ToBubble :297','LoadMessagesInternalAsync, OnRealtimeMessageReceived','UI'],['SendMessageAsync :306','Bouton « Send »','UI'],['ConnectRealtimeSafeAsync :345','SelectConversationAsync, SendMessageAsync','UI'],['DisposeAsync :361','MainPage.OnDisappearing','UI']]],
+['Sendor.App/Services/SendorApiClient.cs',[['CheckHealthAsync :31','MainViewModel.RefreshServiceStatusAsync','UI, E/S sur pool'],['LoginAsync :53','AuthViewModel.LoginAsync','UI, E/S sur pool'],['RegisterAsync :77','AuthViewModel.RegisterAsync','UI, E/S sur pool'],['GetContactsAsync :101','LoadContactsAndConversationsInternalAsync','UI, E/S sur pool'],['GetConversationsAsync :120','LoadContactsAndConversationsInternalAsync','UI, E/S sur pool'],['GetMessagesAsync :139','LoadMessagesInternalAsync','UI, E/S sur pool'],['SendMessageAsync :158','MainViewModel.SendMessageAsync','UI, E/S sur pool']]],
+['Sendor.App/Services/ChatRealtimeService.cs',[['ConnectAndJoinAsync :19','ConnectRealtimeSafeAsync','UI, E/S sur pool'],['Handler « ReceiveMessage » :31','HubConnection, à chaque diffusion','pool'],['LeaveCurrentConversationAsync :64','OnSelectedContactToSendChanged, sans await','UI, E/S sur pool'],['DisposeAsync :83','MainViewModel.DisposeAsync','UI, E/S sur pool']]],
+['Sendor.App/Converters/BoolConverters.cs',[['InvertedBoolConverter.Convert :7','IsLoggedIn, Auth.IsRegisterMode, IsLoading, IsEmpty','UI'],['NullToBoolConverter.Convert :16','ActiveConversation, dans le MultiBinding','UI'],['NotNullToBoolConverter.Convert :25','ActiveConversation, zone des messages','UI'],['AllTrueConverter.Convert :34','MultiBinding « Select a conversation »','UI']]],
+['Sendor.API/Program.cs',[['CreateWebApplication :11','Main, ApiHostWorker.ExecuteAsync','principal ou pool'],['6 lambdas de routes :32 à :139','Kestrel, à chaque requête HTTP','pool'],['Main :223','Système ou Service Control Manager','principal']]],
+['Sendor.API : données, hub et mots de passe',[['SendorDbContext.OnModelCreating :12','EF Core, au premier usage du modèle','appelant'],['ChatHub.JoinConversation :7','ConnectAndJoinAsync, à distance','pool'],['ChatHub.LeaveConversation :13','ConnectAndJoinAsync, LeaveCurrentConversationAsync, à distance','pool'],['ChatHub.GetGroupName :19','JoinConversation, LeaveConversation, POST /api/messages','pool'],['PasswordService.HashPassword :11','POST register','pool'],['PasswordService.VerifyPassword :24','POST login','pool']]],
+['Sendor.ApiService',[['Program.cs','Système ou Service Control Manager','principal'],['ApiHostWorker.ExecuteAsync :10','Hôte .NET, au démarrage','pool'],['ApiHostWorker.StopAsync :17','Hôte .NET, à l\'arrêt','pool']]]];
+$('files').innerHTML=F.map(([f,r])=>`<h3>${f}</h3><table class="stack"><thead><tr><th>Méthode</th><th>Appelée par</th><th>Thread</th></tr></thead><tbody>${tb(r)}</tbody></table>`).join('');
+$('iss').innerHTML=[
+['Le destinataire saisi peut être ignoré','Conversation avec Bob ouverte, vous tapez « Carol » dans le champ destinataire : le message part chez Bob. L\'identifiant de la conversation active est envoyé aussi, et le serveur lui donne la priorité.','MainViewModel:314, Program:147'],
+['L\'aperçu des conversations ne se rafraîchit pas','LastMessagePreview, DisplayTime et ContactName sont des propriétés simples. Les modifier ne prévient pas l\'écran. Il faut [ObservableProperty], comme pour UnreadMessages.','MessagingModels:12-15'],
+['Le direct se perd après une reconnexion','Une reconnexion automatique donne un nouvel identifiant, donc plus aucun groupe. Le client croit encore y être et ne rejoint pas. Il manque un handler Reconnected ; en attendant, la relecture de 4 s compense.','ChatRealtimeService:28 et 51'],
+['Aucun contrôle d\'identité côté serveur','Les routes croient le userId ou le senderId reçu, et le hub laisse rejoindre n\'importe quelle conversation. Tout programme local peut lire ou écrire au nom d\'un autre.','Program:73-139, ChatHub:7'],
+['Le dossier Platforms n\'est pas dans Git','Le .gitignore exclut Android, iOS, MacCatalyst et Windows. Un nouveau clone n\'a donc plus les points d\'entrée de l\'application.','.gitignore:36-39'],
+['Android ne joindra pas le serveur','Sur un téléphone ou un émulateur, localhost désigne l\'appareil lui-même. L\'adresse est écrite en dur à deux endroits.','SendorApiClient:27, ChatRealtimeService:14'],
+['L\'hôte ApiService est à tester en vrai service','CreateWebApplication appelle UseWindowsService, alors que l\'hôte parent a déjà AddWindowsService. Deux gestionnaires de service dans un processus risquent d\'empêcher le démarrage. Non vérifié ; l\'hôte direct du README n\'est pas concerné.','Program:14, ApiService/Program:4']
+].map(([t,p,r])=>`<div><h3>${t}</h3><p>${E(p)}</p><small><code>${r}</code></small></div>`).join('');
+document.querySelectorAll('.stack').forEach(t=>{const h=[...t.tHead.rows[0].cells].map(c=>c.textContent);for(const r of t.tBodies[0].rows)[...r.cells].forEach((c,i)=>c.dataset.l=h[i])});
+}</script></body></html>
