@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Sendor.Api.Data;
 using Sendor.Api.Hubs;
 using Sendor.Api.Models;
@@ -13,6 +12,7 @@ public partial class SendorApiProgram
         WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
         builder.Host.UseWindowsService();
 
+        // Configuration du chgemin de fichier .db
         string dbPath = Path.Combine(AppContext.BaseDirectory, "sendor.db");
         builder.Services.AddDbContext<SendorDbContext>(
             (DbContextOptionsBuilder options) => options.UseSqlite($"Data Source={dbPath}"));
@@ -22,19 +22,24 @@ public partial class SendorApiProgram
 
         app.MapHub<ChatHub>("/hubs/chat");
 
+        // 
         using (IServiceScope scope = app.Services.CreateScope())
         {
+            // accès db
             SendorDbContext db = scope.ServiceProvider.GetRequiredService<SendorDbContext>();
+            // créer la db si pas existante 
             db.Database.EnsureCreated();
         }
 
-        // 1. Authentication (Login / Register)
+        // Auth : Connexion
         app.MapPost("/api/auth/login", async (LoginRequest req, SendorDbContext db) =>
         {
             string normalizedEmail = req.Email.Trim().ToLower();
+
+            // Vérifie si l'utilisateur existe et si le mot de passe est correct
             User? user = await db.Users.FirstOrDefaultAsync(
                 (User u) => u.Email.ToLower() == normalizedEmail);
-
+            
             if (user is null || !PasswordService.VerifyPassword(req.Password, user.PasswordHash))
             {
                 return Results.Unauthorized();
@@ -42,6 +47,7 @@ public partial class SendorApiProgram
 
             return Results.Ok(new UserDto(user.Id, user.Email, user.NameShown));
         });
+        // Auth : Inscription
 
         app.MapPost("/api/auth/register", async (RegisterRequest req, SendorDbContext db) =>
         {
@@ -53,10 +59,12 @@ public partial class SendorApiProgram
                 return Results.Conflict("Email is already in use.");
             }
 
+            // Si le nom affiché n'est pas fourni, utilise la partie avant @ de l'email.
             string nameShown = string.IsNullOrWhiteSpace(req.NameShown)
                 ? req.Email.Split('@')[0]
                 : req.NameShown.Trim();
 
+            // Crée un nouvel utilisateur avec le mot de passe hashé
             User user = new User
             {
                 Email = req.Email.Trim(),
@@ -69,7 +77,7 @@ public partial class SendorApiProgram
             return Results.Ok(new UserDto(user.Id, user.Email, user.NameShown));
         });
 
-        // 2. Registered contacts list
+        // Liste des users sans celui qu'on est
         app.MapGet("/api/contacts", async (int currentUserId, SendorDbContext db) =>
         {
             List<UserDto> contacts = await db.Users
@@ -80,7 +88,7 @@ public partial class SendorApiProgram
             return Results.Ok(contacts);
         });
 
-        // 3. Conversations + unread message count
+        // Conversation et messages non lus
         app.MapGet("/api/conversations", async (int userId, SendorDbContext db) =>
         {
             List<Conversation> convs = await db.Conversations
@@ -109,7 +117,7 @@ public partial class SendorApiProgram
             return Results.Ok(result);
         });
 
-        // 4. Messages in a conversation + mark incoming messages as read
+        // Messages non lu 
         app.MapGet("/api/conversations/{conversationId:int}/messages", async (int conversationId, int currentUserId, SendorDbContext db) =>
         {
             List<Message> unreadMessages = await db.Messages
@@ -135,14 +143,17 @@ public partial class SendorApiProgram
             return Results.Ok(messages);
         });
 
-        // 5. Send a message (by conversationId OR by recipientId / name / email)
+        // Envoyer un msg
         app.MapPost("/api/messages", async (SendMessageRequest req, SendorDbContext db) =>
         {
+
+            // msg vides 
             if (string.IsNullOrWhiteSpace(req.Content))
             {
                 return Results.BadRequest("Message cannot be empty.");
             }
 
+            // Vérifie si la conversation existe ou si elle doit être créée
             Conversation? conv = null;
             if (req.ConversationId.HasValue && req.ConversationId.Value > 0)
             {
@@ -186,6 +197,7 @@ public partial class SendorApiProgram
                 }
             }
 
+            // Crée un nouveau message et l'ajoute à la conversation
             Message msg = new Message
             {
                 ConversationId = conv.Id,
@@ -201,6 +213,7 @@ public partial class SendorApiProgram
             db.Messages.Add(msg);
             await db.SaveChangesAsync();
 
+            // Notifie les clients connectés via SignalR
             MessageDto messageDto = new MessageDto(
                 msg.Id,
                 msg.ConversationId,
@@ -227,6 +240,8 @@ public partial class SendorApiProgram
     }
 }
 
+// DTOs (Data Transfer Objects) entre app et serv
+// Record class de transport de data immuable
 public record LoginRequest(string Email, string Password);
 public record RegisterRequest(string Email, string Password, string? NameShown);
 public record UserDto(int Id, string Email, string NameShown);

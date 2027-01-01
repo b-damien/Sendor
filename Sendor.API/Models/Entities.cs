@@ -1,5 +1,6 @@
 ﻿namespace Sendor.Api.Models;
-
+// Contient les classes qui représentent les tables de la base de données.
+// Modèle des données (une classe par table)
 public class User
 {
     public int Id { get; set; }
