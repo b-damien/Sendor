@@ -4,7 +4,6 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <UserSecretsId>dotnet-Sendor.ApiService-1787a012-b9b7-49f4-8f1d-1d365b429ed0</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

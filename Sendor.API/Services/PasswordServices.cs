@@ -37,8 +37,8 @@ public static class PasswordService
         var parts = storedHash.Split(':', 2);
         if (parts.Length != 2)
         {
-            // Temporaire : accepte les anciens mots de passe stockés en clair. À supprimer dès que possible.
-            return storedHash == password;
+            // Format inattendu (pas de "sel:hash") : connexion refusée.
+            return false;
         }
 
         try

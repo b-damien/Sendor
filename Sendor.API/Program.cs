@@ -13,7 +13,7 @@ public partial class SendorApiProgram
         builder.Host.UseWindowsService();
 
         // Configuration du chgemin de fichier .db
-        string dbPath = Path.Combine(AppContext.BaseDirectory, "sendor.db");
+        string dbPath = builder.Configuration["DbPath"] ?? Path.Combine(AppContext.BaseDirectory, "sendor.db");
         builder.Services.AddDbContext<SendorDbContext>(
             (DbContextOptionsBuilder options) => options.UseSqlite($"Data Source={dbPath}"));
         builder.Services.AddSignalR();
