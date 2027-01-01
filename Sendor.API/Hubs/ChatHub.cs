@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.SignalR;
 
 namespace Sendor.Api.Hubs;
 
+// task : travail en cours avec attente de résultat (async/await)
 // Signal R est un servcie Real-Time
 // Le client appelle ces méthodes à distance, par leur nom.
 // L'envoi des messages se fait dans Program.cs (POST /api/messages), pas ici.
