@@ -284,7 +284,8 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
                 ActiveMessages.Add(ToBubble(message, currentUserId));
             }
 
-            ConversationItem? conv = Conversations.FirstOrDefault((ConversationItem c) => c.Id == message.ConversationId);
+            ConversationItem? conv = Conversations.FirstOrDefault(
+                (ConversationItem c) => c.Id == message.ConversationId);
             if (conv is not null)
             {
                 conv.LastMessagePreview = message.Content;
@@ -328,10 +329,13 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
                 MatchesRecipient(typed, SelectedContactToSend.NameShown, SelectedContactToSend.Email);
 
             int? convId = toActive ? ActiveConversation!.Id : null;
-            int? recipientId = toActive ? ActiveConversation!.OtherUserId : toSelected ? SelectedContactToSend!.Id : null;
+            int? recipientId = toActive ? ActiveConversation!.OtherUserId
+                : toSelected ? SelectedContactToSend!.Id
+                : null;
             string? recipientNameOrEmail = typed.Length == 0 ? null : typed;
 
-            bool ok = await _api.SendMessageAsync(CurrentUser.Id, convId, recipientId, recipientNameOrEmail, NewMessageText);
+            bool ok = await _api.SendMessageAsync(
+                CurrentUser.Id, convId, recipientId, recipientNameOrEmail, NewMessageText);
             if (!ok)
             {
                 await RefreshServiceStatusAsync();

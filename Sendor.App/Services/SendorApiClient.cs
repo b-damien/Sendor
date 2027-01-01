@@ -58,7 +58,10 @@ public class SendorApiClient
     }
 
     // Connexion. Renvoie l'utilisateur, ou null si c'est refusé ou si le serveur ne répond pas.
-    public async Task<UserSession?> LoginAsync(string email, string password, CancellationToken cancellationToken = default)
+    public async Task<UserSession?> LoginAsync(
+        string email,
+        string password,
+        CancellationToken cancellationToken = default)
     {
         try
         {
@@ -83,12 +86,19 @@ public class SendorApiClient
     }
 
     // Inscription. Même principe que LoginAsync.
-    public async Task<UserSession?> RegisterAsync(string email, string password, string? nameShown, CancellationToken cancellationToken = default)
+    public async Task<UserSession?> RegisterAsync(
+        string email,
+        string password,
+        string? nameShown,
+        CancellationToken cancellationToken = default)
     {
         try
         {
             RegisterPayload payload = new RegisterPayload(email, password, nameShown);
-            using HttpResponseMessage resp = await _http.PostAsJsonAsync("/api/auth/register", payload, cancellationToken);
+            using HttpResponseMessage resp = await _http.PostAsJsonAsync(
+                "/api/auth/register",
+                payload,
+                cancellationToken);
             if (!resp.IsSuccessStatusCode)
             {
                 return null;
@@ -108,7 +118,9 @@ public class SendorApiClient
     }
 
     // Tous les comptes, sauf le mien.
-    public async Task<List<ContactItem>> GetContactsAsync(int currentUserId, CancellationToken cancellationToken = default)
+    public async Task<List<ContactItem>> GetContactsAsync(
+        int currentUserId,
+        CancellationToken cancellationToken = default)
     {
         try
         {
@@ -128,7 +140,9 @@ public class SendorApiClient
     }
 
     // Mes conversations, avec l'aperçu et le nombre de non-lus.
-    public async Task<List<ConversationDto>> GetConversationsAsync(int userId, CancellationToken cancellationToken = default)
+    public async Task<List<ConversationDto>> GetConversationsAsync(
+        int userId,
+        CancellationToken cancellationToken = default)
     {
         try
         {
@@ -148,7 +162,10 @@ public class SendorApiClient
     }
 
     // Les messages d'une conversation. Le serveur les marque aussi comme lus.
-    public async Task<List<MessageDto>> GetMessagesAsync(int conversationId, int currentUserId, CancellationToken cancellationToken = default)
+    public async Task<List<MessageDto>> GetMessagesAsync(
+        int conversationId,
+        int currentUserId,
+        CancellationToken cancellationToken = default)
     {
         try
         {

@@ -91,40 +91,40 @@ public partial class SendorApiProgram
         // Conversation et messages non lus
         app.MapGet("/api/conversations", async (int userId, SendorDbContext db) =>
         {
-            List<Conversation> convs = await db.Conversations
+            // Une seule requête SQL : chaque conversation, l'autre participant et le nombre de non-lus
+            List<ConversationDto> result = await db.Conversations
                 .Where((Conversation c) => c.User1Id == userId || c.User2Id == userId)
-                .OrderByDescending((Conversation c) => c.LastMessageDate)
+                .Join(
+                    db.Users,
+                    (Conversation c) => c.User1Id == userId ? c.User2Id : c.User1Id,
+                    (User u) => u.Id,
+                    (Conversation c, User u) => new { Conversation = c, Other = u })
+                .OrderByDescending(x => x.Conversation.LastMessageDate)
+                .Select(x => new ConversationDto(
+                    x.Conversation.Id,
+                    x.Other.Id,
+                    x.Other.NameShown,
+                    x.Other.Email,
+                    x.Conversation.LastMessagePreview,
+                    x.Conversation.LastMessageDate,
+                    db.Messages.Count((Message m) =>
+                        m.ConversationId == x.Conversation.Id && m.SenderId != userId && !m.IsRead)))
                 .ToListAsync();
-
-            List<ConversationDto> result = new List<ConversationDto>();
-            foreach (Conversation c in convs)
-            {
-                int otherId = c.User1Id == userId ? c.User2Id : c.User1Id;
-                User? other = await db.Users.FindAsync(otherId);
-                int unread = await db.Messages.CountAsync(
-                    (Message m) => m.ConversationId == c.Id && m.SenderId != userId && !m.IsRead);
-
-                result.Add(new ConversationDto(
-                    c.Id,
-                    otherId,
-                    other?.NameShown ?? "Contact",
-                    other?.Email ?? string.Empty,
-                    c.LastMessagePreview,
-                    c.LastMessageDate,
-                    unread));
-            }
 
             return Results.Ok(result);
         });
 
         // Messages non lu 
-        app.MapGet("/api/conversations/{conversationId:int}/messages", async (int conversationId, int currentUserId, SendorDbContext db) =>
+        app.MapGet("/api/conversations/{conversationId:int}/messages", async (
+            int conversationId,
+            int currentUserId,
+            SendorDbContext db) =>
         {
             List<Message> unreadMessages = await db.Messages
                 .Where((Message m) => m.ConversationId == conversationId && m.SenderId != currentUserId && !m.IsRead)
                 .ToListAsync();
 
-            if (unreadMessages.Count > 0)
+            if (unreadMessages.Any())
             {
                 foreach (Message m in unreadMessages)
                 {
@@ -137,7 +137,8 @@ public partial class SendorApiProgram
             List<MessageDto> messages = await db.Messages
                 .Where((Message m) => m.ConversationId == conversationId)
                 .OrderBy((Message m) => m.SentDate)
-                .Select((Message m) => new MessageDto(m.Id, m.ConversationId, m.SenderId, m.Content, m.SentDate, m.IsRead))
+                .Select((Message m) => new MessageDto(
+                    m.Id, m.ConversationId, m.SenderId, m.Content, m.SentDate, m.IsRead))
                 .ToListAsync();
 
             return Results.Ok(messages);
@@ -245,6 +246,18 @@ public partial class SendorApiProgram
 public record LoginRequest(string Email, string Password);
 public record RegisterRequest(string Email, string Password, string? NameShown);
 public record UserDto(int Id, string Email, string NameShown);
-public record ConversationDto(int Id, int OtherUserId, string ContactName, string ContactEmail, string LastMessagePreview, DateTime LastMessageDate, int UnreadMessages);
+public record ConversationDto(
+    int Id,
+    int OtherUserId,
+    string ContactName,
+    string ContactEmail,
+    string LastMessagePreview,
+    DateTime LastMessageDate,
+    int UnreadMessages);
 public record MessageDto(int Id, int ConversationId, int SenderId, string Content, DateTime SentDate, bool IsRead);
-public record SendMessageRequest(int SenderId, int? ConversationId, int? RecipientId, string? RecipientNameOrEmail, string Content);
+public record SendMessageRequest(
+    int SenderId,
+    int? ConversationId,
+    int? RecipientId,
+    string? RecipientNameOrEmail,
+    string Content);

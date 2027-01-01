@@ -20,7 +20,8 @@ public class SendorDbContext(DbContextOptions<SendorDbContext> options) : DbCont
             .IsUnique();
 
         // Chaque conversation a deux participants (User1 et User2).
-        // Une conversation à un seul User1 et un seul User2, mais un utilisateur peut participer à plusieurs conversations.
+        // Une conversation à un seul User1 et un seul User2,
+        // mais un utilisateur peut participer à plusieurs conversations.
         // Restrict : impossible de supprimer un utilisateur qui participe à une conversation.
         modelBuilder.Entity<Conversation>()
             .HasOne<User>()
